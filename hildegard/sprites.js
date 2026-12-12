@@ -345,12 +345,17 @@
 		const paw = o.paw;
 		const kL = paw === "kneadL" ? 2 : 0, kR = paw === "kneadR" ? 2 : 0;
 		for (let y = 16; y <= 22; y++) {
-			if (paw !== "lick" && y <= 22 - kL) { g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
+			if (paw !== "lick" && paw !== "lift" && y <= 22 - kL) { g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
 			if (y <= 22 - kR) { g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W"); }
 		}
-		if (paw !== "lick") g.stamp(["WWWw"], 12, 23 - kL);
+		if (paw !== "lick" && paw !== "lift") g.stamp(["WWWw"], 12, 23 - kL);
 		g.stamp(["wWWW"], 16, 23 - kR);
 		head(g, 10, 1 + (o.headDy || 0), Object.assign({ look: 2 }, o.head || {}));
+		if (paw === "lift") {
+			// in-between: paw on its way up to the mouth
+			[[13, 17], [13, 16], [13, 15]].forEach(function (q) { g.set(q[0] - 1, q[1], "w"); g.set(q[0], q[1], "W"); g.set(q[0] + 1, q[1], "W"); g.set(q[0] + 2, q[1], "w"); });
+			g.stamp(["wWWWw", ".www."], 12, 13);
+		}
 		if (paw === "lick") {
 			// left paw lifted to the mouth
 			const pts = [[13, 17], [13, 16], [13, 15], [13, 14], [13, 13], [13, 12]];
@@ -401,21 +406,32 @@
 
 	function stretch(g, o) {
 		o = o || {};
-		// play bow: front low, behind up, front legs stretched forward
+		// play bow: front low, behind up, front legs stretched forward.
+		// amt < 1 gives the in-between frames from standing into the bow.
+		const a = o.amt == null ? 1 : o.amt;
 		const rows = BODY;
+		const legTop = Math.round(lerp(17, 14, a));
+		g.leg(8 + Math.round(1 - a), legTop, 23, 0, "w", true);
 		for (let c = 0; c < 20; c++) {
-			const dy = Math.round(c * 0.42) - 1; // body tilts down to the front
+			const dy = Math.round(lerp(10, 7 + c * 0.42, a)); // body tilts down to the front
 			for (let r = 0; r < rows.length; r++) {
 				const ch = rows[r][c];
-				if (ch !== ".") g.set(4 + c, 8 + r + dy, ch);
+				if (ch !== ".") g.set(4 + Math.round(1 - a) + c, r + dy, ch);
 			}
 		}
-		g.leg(8, 14, 23, 0, "w", true);
-		g.leg(5, 14, 23, 0, "W", true);
-		// front legs flat on the ground, reaching forward
-		g.stamp(["WWWWWWWWWW", "WWWWWWWWWWWW"], 19, 22);
-		head(g, 22, 11, o.head || { eyes: "closed" });
-		return { base: [5, 8], tail: { angle: -Math.PI * 0.6, curl: -0.06 } };
+		g.leg(5 + Math.round(1 - a), legTop, 23, 0, "W", true);
+		if (a >= 0.75) {
+			// front legs flat on the ground, reaching forward
+			g.stamp(["WWWWWWWWWW", "WWWWWWWWWWWW"], 19, 22);
+		} else {
+			// front legs sliding forward
+			const top = Math.round(lerp(17, 19, a / 0.75));
+			const reach = Math.round(a / 0.75 * 6);
+			g.leg(22, top, 23, reach, "w", true);
+			g.leg(19, top, 23, reach, "W", true);
+		}
+		head(g, Math.round(lerp(20, 22, a)), Math.round(lerp(1, 11, a)), o.head || { eyes: "closed" });
+		return { base: [5 + Math.round(1 - a), Math.round(lerp(11, 8, a))], tail: { angle: lerp(Math.PI * 1.15, -Math.PI * 0.6, a), curl: lerp(0.12, -0.06, a) } };
 	}
 
 	function jump(g, o) {
@@ -445,6 +461,64 @@
 		return { base: [6, by + 1] };
 	}
 
+	// Climbing a wall, drawn as if the wall were the ground (row 23) and "up
+	// the wall" were to the right; the engine rotates the sprite onto the wall.
+	// A climbing cat moves in bounds: gather (hind legs pulled up under the
+	// arched back), push (hind legs kick off, body stretches), reach (in the
+	// air, front paws stretched up) and grip (front claws hooked in, hind legs
+	// hanging and scrabbling).
+	function climb(g, o) {
+		o = o || {};
+		const st = o.stage || "grip";
+		// a front leg stretched up the wall, sloping toward it
+		const reach = function (x0, y0, n, c) {
+			for (let i = 0; i < n; i++) { const yy = y0 + Math.floor(i / 3); g.set(x0 + i, yy, c); g.set(x0 + i, yy + 1, c); }
+			g.set(x0 + n, y0 + Math.floor((n - 1) / 3) + 1, c);
+		};
+		let by, headX, headY, base;
+		if (st === "gather") {
+			by = 11;
+			g.leg(10, by + 6, 23, 4, "w", true);
+			g.leg(21, by + 6, 23, 1, "w", true);
+			g.stamp(BODY, 6, by);
+			g.stamp(["KKKKKKKK", ".kkkkkk."].reverse(), 10, by - 2); // arched back
+			g.leg(8, by + 6, 23, 5, "W", true);
+			g.leg(19, by + 6, 23, 2, "W", true);
+			g.set(7, by + 3, "W"); g.set(8, by + 4, "W");
+			headX = 21; headY = 2; base = [7, by + 1];
+		} else if (st === "push") {
+			by = 10;
+			g.leg(8, by + 6, 23, -5, "w", true);
+			reach(23, by + 5, 7, "w");
+			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.leg(6, by + 6, 23, -6, "W", false);
+			reach(21, by + 6, 8, "W");
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 23; headY = 1; base = [6, by + 1];
+		} else if (st === "reach") {
+			by = 10;
+			g.leg(8, by + 6, 20, -6, "w", false);
+			reach(23, by + 4, 8, "w");
+			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.leg(6, by + 6, 21, -7, "W", false);
+			reach(21, by + 5, 9, "W");
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 23; headY = 0; base = [6, by + 1];
+		} else { // grip
+			by = 12;
+			const kick = o.kick ? 1 : 0; // hind paws scrabbling for a hold
+			g.leg(9, by + 6, 22 - kick, -3 + kick, "w", false);
+			g.leg(22, by + 6, 23, 3, "w", true);
+			g.stamp(BODY, 5, by);
+			g.leg(6, by + 6, 23 - (1 - kick), -2 - kick, "W", true);
+			g.leg(19, by + 6, 23, 3, "W", true);
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 20; headY = 3; base = [6, by + 1];
+		}
+		head(g, headX, headY, o.head || { eyes: "wide" });
+		return { base: base };
+	}
+
 	function eat(g, o) {
 		o = o || {};
 		g.leg(9, 17, 23, 0, "w", true);
@@ -462,10 +536,14 @@
 		return { base: [6, 11] };
 	}
 
+	function lerp(a, b, t) { return a + (b - a) * t; }
+
 	const POSES = {
 		walk: function (g, o) { return standLike(g, { legs: legsWalk(o.phase || 0), head: o.head, bob: o.bob }); },
 		run: function (g, o) { return standLike(g, { legs: legsRun(o.phase || 0), head: o.head || { eyes: "wide" }, bob: Math.round(Math.sin(o.phase || 0)), headDx: 1 }); },
-		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head }); },
+		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head, low: o.low, headDx: o.headDx, headDy: o.headDy }); },
+		// in-between: hind legs folding under, on the way into (or out of) a sit
+		squat: function (g, o) { return standLike(g, { legs: [{ dx: 2, lift: 0 }, { dx: 2, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }], low: o.low == null ? 2 : o.low, head: o.head, headDy: -1 }); },
 		sit: sit,
 		sitFront: sitFront,
 		scratch: scratch,
@@ -477,9 +555,68 @@
 		crouch: crouch,
 		stretch: stretch,
 		jump: jump,
+		climb: climb,
 		land: function (g, o) { return standLike(g, { legs: [{ dx: -1, lift: 0 }, { dx: -1, lift: 0 }, { dx: 1, lift: 0 }, { dx: 1, lift: 0 }], low: 2, head: o.head }); },
 		eat: eat
 	};
+
+	// ---------------------------------------------------------- transitions
+	// In-between frames played when she changes from one pose to another, so
+	// she sits down, lies down or stretches instead of snapping. Keys are pose
+	// "families" (walk/run/land count as stand). Each step: [pose, opts, sec].
+	// A step's opts are merged over the target pose's head.
+
+	const SQUAT = ["squat", {}, 0.09];
+	const SIT_DOWN = ["sit", { headDy: 1 }, 0.08];
+	const SIT_TURN = ["sit", { head: { look: 2 } }, 0.1];
+	const LOW2 = ["stand", { low: 2 }, 0.06];
+	const LOW4 = ["stand", { low: 4, headDy: 1 }, 0.07];
+	const LOAF_HI = ["loaf", { headDy: -4 }, 0.08];
+	const LOAF_MID = ["loaf", { headDy: -2 }, 0.08];
+
+	const TRANSITIONS = {
+		"stand>sit": [SQUAT, SIT_DOWN],
+		"sit>stand": [SIT_DOWN, SQUAT],
+		"stand>sitFront": [SQUAT, SIT_DOWN, SIT_TURN],
+		"sitFront>stand": [SIT_TURN, SIT_DOWN, SQUAT],
+		"stand>loaf": [LOW2, LOW4],
+		"loaf>stand": [LOW4, LOW2],
+		"sit>loaf": [LOAF_HI, LOAF_MID],
+		"loaf>sit": [LOAF_MID, LOAF_HI],
+		"sitFront>loaf": [SIT_TURN, LOAF_HI, LOAF_MID],
+		"loaf>sitFront": [LOAF_MID, LOAF_HI, SIT_TURN],
+		"loaf>curl": [["loaf", { headDy: 1, head: { eyes: "closed" } }, 0.12], ["loaf", { headDy: 3, head: { eyes: "closed" } }, 0.12]],
+		"curl>loaf": [["loaf", { headDy: 3, head: { eyes: "closed" } }, 0.14], ["loaf", { headDy: 1, head: { eyes: "half" } }, 0.12]],
+		"curl>sitFront": [["loaf", { headDy: 2, head: { eyes: "half" } }, 0.14], LOAF_MID, LOAF_HI, SIT_TURN],
+		"curl>stand": [["loaf", { headDy: 2, head: { eyes: "half" } }, 0.14], LOW4, LOW2],
+		"stand>stretch": [["stretch", { amt: 0.25 }, 0.1], ["stretch", { amt: 0.5 }, 0.1], ["stretch", { amt: 0.75 }, 0.1]],
+		"stretch>stand": [["stretch", { amt: 0.75 }, 0.1], ["stretch", { amt: 0.5 }, 0.1], ["stretch", { amt: 0.25 }, 0.1]],
+		"stand>crouch": [LOW2],
+		"crouch>stand": [LOW2],
+		"sit>crouch": [SQUAT],
+		"sitFront>crouch": [SIT_TURN, SQUAT],
+		"stand>eat": [["stand", { headDx: 1, headDy: 4 }, 0.1]],
+		"eat>stand": [["stand", { headDx: 1, headDy: 4 }, 0.1]],
+		"eat>sit": [["stand", { headDx: 1, headDy: 4 }, 0.08], SQUAT, SIT_DOWN],
+		"sitFront>sitFront.lick": [["sitFront", { paw: "lift" }, 0.08]],
+		"sitFront.lick>sitFront": [["sitFront", { paw: "lift" }, 0.08]],
+		"land>sit": [SIT_DOWN],
+		"land>sitFront": [SIT_DOWN, SIT_TURN]
+	};
+
+	// Which family a pose belongs to, for looking up transitions.
+	function family(name, opts) {
+		if (name === "walk" || name === "run") return "stand";
+		if (name === "sitFront" && opts && (opts.paw === "lick" || opts.paw === "lift")) return "sitFront.lick";
+		return name;
+	}
+	function transition(from, to) {
+		const t = TRANSITIONS[from + ">" + to];
+		if (t) return t;
+		// land counts as stand when nothing more specific is listed
+		if (from === "land") return TRANSITIONS["stand>" + to] || null;
+		return null;
+	}
 
 	// --------------------------------------------------------------- render
 
@@ -544,6 +681,7 @@
 			img.data[i * 4] = rgb[0]; img.data[i * 4 + 1] = rgb[1]; img.data[i * 4 + 2] = rgb[2]; img.data[i * 4 + 3] = 255;
 		}
 		ctx.putImageData(img, 0, 0);
+		c.px = img.data;
 		if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value);
 		this.cache.set(key, c);
 		return c;
@@ -552,7 +690,8 @@
 	const api = {
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
 		DEFAULT_PALETTE: DEFAULT_PALETTE,
-		Grid: Grid, Painter: Painter, POSES: POSES
+		Grid: Grid, Painter: Painter, POSES: POSES,
+		TRANSITIONS: TRANSITIONS, family: family, transition: transition
 	};
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.HildegardSprites = api;

@@ -16,6 +16,8 @@
 	const pick = function (arr) { return arr[Math.floor(Math.random() * arr.length)]; };
 	const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
 	const lerp = function (a, b, t) { return a + (b - a) * t; };
+	const smooth = function (t) { return t * t * (3 - 2 * t); };
+	const easeOut = function (t) { return 1 - (1 - t) * (1 - t); };
 
 	function weighted(obj) {
 		let sum = 0, k;
@@ -71,6 +73,7 @@
 		minPlatformWidth: null,   // px, default 30 * scale
 		showName: false,
 		name: "Hildegard",
+		smoothTransitions: true,  // in-between frames and soft blends between poses
 		debug: false
 	};
 
@@ -620,6 +623,12 @@
 			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, phase: 0
 		};
 		this.pose = { name: "sit", opts: {} };
+		this.face = this.cat.facing;
+		this.rotShown = 0;
+		this.trans = null;
+		this.dis = null;
+		this.shownFam = null;
+		this.headDyShown = 0;
 		this.tail = { angle: 3.05, curl: -0.035, len: 11, sway: 0 };
 		this.tailMood = TAIL.sit;
 		this.blinkT = rand(2, 5);
@@ -640,8 +649,73 @@
 	};
 
 	E.setPose = function (name, opts, tailMood) {
+		const prev = this.pose;
 		this.pose = { name: name, opts: opts || {} };
 		if (tailMood) this.tailMood = TAIL[tailMood] || tailMood;
+		if (prev && this.cfg.smoothTransitions) this.planTransition(prev, this.pose);
+	};
+
+	// ------------------------------------------------------- transitions
+	// When the pose changes, play a few in-between frames (sitting down,
+	// lying down, stretching...) before the new pose. The brain does not wait
+	// for them; they only change what is drawn. Eyes and mouth get in-betweens
+	// too (half-closed eyes, a small open mouth before a yawn).
+
+	E.planTransition = function (prev, next) {
+		// where she is visibly coming from: the in-between on screen, if any
+		const shown = this.trans ? this.trans.frames[this.trans.i] : null;
+		const fromName = shown ? shown.name : prev.name;
+		const fromOpts = shown ? shown.opts : prev.opts;
+		const from = SP.family(fromName, fromOpts), to = SP.family(next.name, next.opts);
+		if (from === to) {
+			if (this.trans && this.trans.to !== to) this.trans = null;
+			if (!this.trans) this.planFace(prev.opts.head, next.opts.head, next);
+			return;
+		}
+		if (this.trans && this.trans.to === to) return; // already on the way there
+		// from the in-between on screen if that works, else from where she was heading
+		const steps = SP.transition(from, to) || (this.trans ? SP.transition(this.trans.to, to) : null);
+		if (!steps) { this.trans = null; return; }
+		this.trans = {
+			to: to, i: 0, e: 0,
+			frames: steps.map(function (st) { return { name: st[0], opts: st[1], d: st[2] }; })
+		};
+	};
+
+	// Eyes: open <-> closed passes through half-closed. Mouth: a small open
+	// mouth before and after a yawn.
+	E.planFace = function (h0, h1, next) {
+		h0 = h0 || {}; h1 = h1 || {};
+		const e0 = h0.eyes || "open", e1 = h1.eyes || "open";
+		const m0 = h0.mouth || "closed", m1 = h1.mouth || "closed";
+		let mid = null, d = 0.08;
+		if ((e0 === "open" || e0 === "wide") && e1 === "closed") mid = { eyes: "half" };
+		else if (e0 === "closed" && (e1 === "open" || e1 === "wide" || e1 === "happy")) mid = { eyes: "half" };
+		if ((m0 === "closed" && m1 === "yawn") || (m0 === "yawn" && m1 === "closed")) { mid = Object.assign(mid || {}, { mouth: "meow", eyes: "half" }); d = 0.12; }
+		if (!mid) return;
+		const opts = Object.assign({}, next.opts, { head: Object.assign({}, h1, mid) });
+		this.trans = { to: SP.family(next.name, next.opts), i: 0, e: 0, face: true, frames: [{ name: next.name, opts: opts, d: d, full: true }] };
+	};
+
+	E.updateTransition = function (dt) {
+		const tr = this.trans;
+		if (!tr) return;
+		tr.e += dt;
+		while (tr.e >= tr.frames[tr.i].d) {
+			tr.e -= tr.frames[tr.i].d;
+			tr.i++;
+			if (tr.i >= tr.frames.length) { this.trans = null; return; }
+		}
+	};
+
+	// What to draw this frame: the in-between or the pose itself.
+	E.shownPose = function () {
+		const tr = this.trans;
+		if (!tr) return this.pose;
+		const f = tr.frames[tr.i];
+		if (f.full) return f;
+		const head = Object.assign({}, this.pose.opts.head || {}, f.opts.head || {});
+		return { name: f.name, opts: Object.assign({}, f.opts, { head: head }) };
 	};
 
 	E.activity = function () {
@@ -668,6 +742,7 @@
 		this.last = ts;
 		if (document.hidden || !this.visible) return;
 		dt = Math.min(dt, 0.05);
+		this.frameDt = dt;
 		this.update(dt);
 		this.render();
 	};
@@ -712,6 +787,8 @@
 
 		this.updateFace(dt);
 		this.updateTail(dt);
+		this.updateTransition(dt);
+		this.updateBody(dt);
 		// relax squash and tilt
 		const c = this.cat;
 		c.sx = lerp(c.sx, 1, Math.min(1, dt * 10));
@@ -761,6 +838,18 @@
 		this.twitch = Math.max(0, this.twitch - dt * 2.2);
 	};
 
+	// Turning around and tilting are eased instead of snapping.
+	E.updateBody = function (dt) {
+		const c = this.cat;
+		if (!this.cfg.smoothTransitions) { this.face = c.facing; this.rotShown = c.rot + c.tilt; return; }
+		// a turn takes about 0.18 s: she gets narrow, then wide the other way
+		const k = dt / 0.09;
+		if (this.face < c.facing) this.face = Math.min(c.facing, this.face + k);
+		else if (this.face > c.facing) this.face = Math.max(c.facing, this.face - k);
+		const rot = c.rot + c.tilt;
+		this.rotShown = Math.abs(rot - this.rotShown) > 8 ? lerp(this.rotShown, rot, Math.min(1, dt * 16)) : rot;
+	};
+
 	E.updateTail = function (dt) {
 		const m = this.tailMood || TAIL.sit;
 		// the tail's mood drifts a little, so its sway never repeats exactly
@@ -786,29 +875,93 @@
 		return h;
 	};
 
+	// 4x4 ordered-dither thresholds: the pixel-art dissolve between two frames
+	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
 	E.render = function () {
-		const S = this.S, c = this.cat;
-		const opts = Object.assign({}, this.pose.opts);
+		const S = this.S, c = this.cat, smooth = this.cfg.smoothTransitions;
+		const pose = smooth ? this.shownPose() : this.pose;
+		const opts = Object.assign({}, pose.opts);
 		if (opts.head !== false) opts.head = this.headOpts(opts.head);
-		if (this.pose.name === "walk" || this.pose.name === "run") {
-			const n = this.pose.name === "walk" ? 8 : 6;
+		if (pose.name === "walk" || pose.name === "run") {
+			const n = pose.name === "walk" ? 8 : 6;
 			opts.phase = Math.round(((c.phase % TAU) + TAU) % TAU / (TAU / n)) % n * (TAU / n);
 		}
-		const tail = this.pose.opts.noTail ? false : this.tail;
-		const f = this.painter.get(this.pose.name, opts, tail, makeCanvas);
-		if (f.key !== this.drawnKey) {
-			this.drawnKey = f.key;
-			this.catCtx.clearRect(0, 0, this.catEl.width, this.catEl.height);
-			this.catCtx.drawImage(f.canvas, 0, 0, this.catEl.width, this.catEl.height);
+		// frame "family" for blending: pose name, plus the raised paw when grooming
+		const fam = pose.name + (pose.name === "sitFront" && opts.paw ? "." + opts.paw : "");
+		// the head glides up and down a pixel at a time (grooming, chewing...)
+		const hd = opts.headDy || 0;
+		if (!smooth || fam !== this.shownFam) this.headDyShown = hd;
+		else if (this.headDyShown !== hd) {
+			this.hdT = (this.hdT || 0) + this.frameDt;
+			if (this.hdT > 0.04) { this.hdT = 0; this.headDyShown += hd > this.headDyShown ? 1 : -1; }
 		}
-		const px = Math.round(c.x - (SP.OX + 16) * S);
-		const py = Math.round(c.y - (SP.FEET_ROW + 1) * S);
-		const rot = c.rot + c.tilt;
-		this.catEl.style.transform = "translate3d(" + px + "px," + py + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (c.facing * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
+		if (this.headDyShown) opts.headDy = this.headDyShown; else delete opts.headDy;
+
+		const tail = pose.opts.noTail ? false : this.tail;
+		const f = this.painter.get(pose.name, opts, tail, makeCanvas);
+
+		// start a dissolve when the pose itself changes
+		if (smooth && this.shownFam && fam !== this.shownFam && this.shownPx) {
+			const fast = /^(jump|land|run|crouch)/.test(fam) || /^(jump|land|run|crouch)/.test(this.shownFam);
+			const turn = /^sit/.test(fam) && /^sit/.test(this.shownFam);
+			this.dis = { from: this.shownPx === this.mixPx ? this.mixPx.slice() : this.shownPx, e: 0, d: fast || this.trans ? 0.07 : 0.13 };
+			// turning toward you (or away): she gets a little narrower for a moment
+			if (turn && (fam === "sitFront") !== (this.shownFam === "sitFront")) c.sx = Math.min(c.sx, 0.86);
+		}
+		this.shownFam = fam;
+
+		let key = f.key, px = f.canvas.px;
+		if (this.dis) {
+			this.dis.e += this.frameDt;
+			const lvl = Math.floor(this.dis.e / this.dis.d * 16);
+			if (lvl >= 16) this.dis = null;
+			else {
+				key += "|dis" + lvl;
+				if (key !== this.drawnKey) px = this.mix(this.dis.from, f.canvas.px, lvl);
+				else px = this.mixPx;
+			}
+		}
+		if (key !== this.drawnKey) {
+			this.drawnKey = key;
+			this.catCtx.clearRect(0, 0, this.catEl.width, this.catEl.height);
+			this.catCtx.drawImage(px === f.canvas.px ? f.canvas : this.mixCanvas, 0, 0, this.catEl.width, this.catEl.height);
+		}
+		this.shownPx = px;
+
+		const px0 = Math.round(c.x - (SP.OX + 16) * S);
+		const py0 = Math.round(c.y - (SP.FEET_ROW + 1) * S);
+		// turning: narrow in the middle of the turn, never a zero-width sliver
+		const fc = this.face == null ? c.facing : this.face;
+		const fx = (fc === 0 ? c.facing : Math.sign(fc)) * (0.3 + 0.7 * Math.abs(fc));
+		const rot = this.rotShown == null ? c.rot + c.tilt : this.rotShown;
+		this.catEl.style.transform = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
 		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x) + "px," + Math.round(c.y + 2 * S) + "px,0) translateX(-50%)";
 		this.renderToys();
 		this.renderTree();
 		this.renderRod();
+	};
+
+	// Ordered dither between two frames (lvl 0..15): stays crisp pixel art,
+	// and costs next to nothing (the sprite is 38 x 30 pixels).
+	E.mix = function (a, b, lvl) {
+		const W = SP.GW, H = SP.GH;
+		if (!this.mixCanvas) {
+			this.mixCanvas = makeCanvas(W, H);
+			this.mixCtx = this.mixCanvas.getContext("2d");
+			this.mixImg = this.mixCtx.createImageData(W, H);
+			this.mixPx = this.mixImg.data;
+		}
+		const out = this.mixPx;
+		for (let y = 0; y < H; y++) {
+			for (let x = 0; x < W; x++) {
+				const i = (y * W + x) * 4;
+				const src = lvl >= BAYER[(y & 3) * 4 + (x & 3)] ? b : a;
+				out[i] = src[i]; out[i + 1] = src[i + 1]; out[i + 2] = src[i + 2]; out[i + 3] = src[i + 3];
+			}
+		}
+		this.mixCtx.putImageData(this.mixImg, 0, 0);
+		return out;
 	};
 
 	// ============================================================ the brain
@@ -968,44 +1121,138 @@
 		yield* this.wait(0.5, "sit", { head: { eyes: "wide" } }, "puff");
 	};
 
-	// Climb a vertical wall (screen edge or module side).
+	// Climb a vertical wall (screen edge or module side), the way real cats
+	// do: not a steady glide but a series of bounds. Each bound: gather the
+	// hind legs up under the body, kick off, fly up with the front paws
+	// stretched out, hook the claws in (a little slip as they catch), then
+	// hang for a moment while the hind legs find a hold. Now and then she
+	// stops to hang on and look around.
 	// side: +1 wall to her right, -1 wall to her left.
 	E.climb = function* (wallX, side, toY) {
 		const c = this.cat, S = this.S;
-		// hop onto the wall
-		const startY = c.y - 3 * S;
+		const a = this.activity();
+		const pace = 0.8 + 0.4 * a; // a bit snappier when she's lively
 		c.facing = side;
-		this.setPose("crouch", { head: { eyes: "wide" } }, "back");
-		let e = 0; while (e < 0.2) e += yield;
+		c.rot = 0;
+		// size up the wall: crouch, eyes on the target, butt wiggle
+		let e = 0;
+		const sizeUp = rand(0.35, 0.7) / pace;
+		while (e < sizeUp) {
+			e += yield;
+			const w = e > sizeUp * 0.35 ? Math.round(Math.sin(e * 26)) : 0;
+			this.setPose("crouch", { wiggle: w, head: { eyes: "wide" } }, "back");
+		}
+		// first leap: the biggest one, from the floor onto the wall
 		c.mode = "climb";
 		const x0 = c.x, y0 = c.y;
+		const firstY = Math.max(toY, c.y - rand(9, 13) * S);
+		const T0 = 0.26;
 		e = 0;
-		while (e < 0.22) {
-			const dt = yield; e += dt;
-			const t = Math.min(1, e / 0.22);
-			c.x = lerp(x0, wallX, t);
-			c.y = lerp(y0, startY, t) - Math.sin(t * Math.PI) * 6 * S;
-			c.rot = -90 * side * t;
-			this.setPose("jump", { phase: "up", head: { eyes: "wide" } }, "back");
+		while (e < T0) {
+			e += yield;
+			const t = Math.min(1, e / T0);
+			const k = easeOut(t);
+			c.x = lerp(x0, wallX, Math.min(1, t * 1.25));
+			c.y = lerp(y0, firstY - 1.2 * S, k) - Math.sin(t * Math.PI) * 3 * S;
+			c.rot = -90 * side * smooth(Math.min(1, t * 1.4));
+			c.sx = 1.12 - 0.12 * t; c.sy = 0.94 + 0.06 * t;
+			if (t < 0.35) this.setPose("jump", { phase: "up", head: { eyes: "wide" } }, "back");
+			else this.setPose("climb", { stage: "reach" }, "back");
 		}
-		// scramble up
+		c.x = wallX;
 		c.rot = -90 * side;
-		const speed = 30 * S;
-		while (c.y > toY) {
-			const dt = yield;
-			const step = Math.min(c.y - toY, speed * dt);
-			c.y -= step;
-			c.phase += step / (13 * S) * TAU;
-			this.setPose("run", { head: { eyes: "wide" } }, "back");
+		yield* this.climbCatch(firstY, side);
+		// bounds up the wall
+		let n = 0;
+		while (c.y > toY + 0.5) {
+			const r = c.y - toY;
+			let d = r <= 24 * S ? r : rand(15, 21) * S;
+			if (r - d < 9 * S && r - d > 0) d = r / 2;
+			// hang on: hind legs scrabble for a hold
+			let hold = rand(0.08, 0.2) / pace;
+			let look = null;
+			if (n > 1 && Math.random() < 0.22) { hold = rand(0.5, 1.1); look = pick([1, 1, 0, -1]); }
+			e = 0;
+			while (e < hold) {
+				e += yield;
+				const opts = { stage: "grip", kick: Math.floor(e * 14) % 2 === 0 && e < 0.25 };
+				if (look !== null && e > 0.15 && e < hold - 0.1) opts.head = { eyes: "open", look: look };
+				this.setPose("climb", opts, "back");
+			}
+			yield* this.climbBound(c.y - d, side, pace);
+			n++;
 		}
+		c.y = toY;
+		// a last moment hooked in before pulling up
+		e = 0; while (e < 0.1) { e += yield; this.setPose("climb", { stage: "grip" }, "back"); }
 		return true;
+	};
+
+	// One bound up the wall, ending with the claws hooked in at y.
+	E.climbBound = function* (y, side, pace) {
+		const c = this.cat, S = this.S;
+		const y0 = c.y, d = y0 - y;
+		// gather: hind legs come up, the back arches, front paws stay put
+		const Tg = rand(0.13, 0.2) / pace;
+		let e = 0;
+		while (e < Tg) {
+			e += yield;
+			const t = Math.min(1, e / Tg);
+			c.sx = 1 - 0.08 * smooth(t); c.sy = 1 + 0.05 * smooth(t);
+			this.setPose("climb", { stage: t < 0.3 ? "grip" : "gather" }, "back");
+		}
+		// kick off and fly: fast start, slowing at the top like a real leap
+		const Tl = clamp(0.21 * Math.sqrt(d / (18 * S)), 0.12, 0.26) / Math.sqrt(pace);
+		const over = Math.min(1.4 * S, d * 0.1);
+		e = 0;
+		while (e < Tl) {
+			e += yield;
+			const t = Math.min(1, e / Tl);
+			const k = 1 - Math.pow(1 - t, 2.2);
+			c.y = y0 - (d + over) * k;
+			c.sx = t < 0.2 ? lerp(0.92, 1.12, t / 0.2) : lerp(1.12, 1, (t - 0.2) / 0.8);
+			c.sy = t < 0.2 ? lerp(1.05, 0.94, t / 0.2) : lerp(0.94, 1, (t - 0.2) / 0.8);
+			c.tilt = -5 * side * Math.sin(t * Math.PI);
+			this.setPose("climb", { stage: t < 0.22 ? "push" : "reach" }, "back");
+		}
+		c.tilt = 0;
+		yield* this.climbCatch(y, side);
+	};
+
+	// Claws hook in: a little slip down to y and a squash as she catches.
+	E.climbCatch = function* (y, side) {
+		const c = this.cat;
+		const y0 = c.y, T = 0.09;
+		let e = 0;
+		while (e < T) {
+			e += yield;
+			const t = Math.min(1, e / T);
+			c.y = lerp(y0, y, easeOut(t));
+			c.sx = lerp(0.9, 1, t); c.sy = lerp(1.06, 1, t);
+			this.setPose("climb", { stage: "grip", kick: t > 0.5 }, "back");
+		}
+		c.y = y;
 	};
 
 	// From the wall, pull up / hop onto a surface.
 	E.hopFromWall = function* (toSurf, x2) {
-		const c = this.cat;
+		const c = this.cat, S = this.S;
+		// front paws over the edge, then swing the body up and over
+		const r0 = c.rot, y0 = c.y, x0 = c.x, dir = x2 > c.x ? 1 : -1;
+		const T = 0.16;
+		let e = 0;
+		while (e < T) {
+			e += yield;
+			const t = Math.min(1, e / T);
+			c.rot = r0 * (1 - smooth(t) * 0.6);
+			c.y = y0 - 3 * S * easeOut(t);
+			c.x = x0 + dir * 2 * S * t;
+			c.sx = lerp(0.92, 1.06, t);
+			this.setPose("climb", { stage: t < 0.5 ? "grip" : "gather" }, "back");
+		}
 		c.rot = 0;
-		yield* this.jumpArc(toSurf, x2, { noCrouch: true, T: 0.3, apex: 4 * this.S });
+		c.tilt = r0 * 0.4;
+		yield* this.jumpArc(toSurf, x2, { noCrouch: true, T: 0.26, apex: 3 * S });
 	};
 
 	// ------------------------------------------------------------ planning

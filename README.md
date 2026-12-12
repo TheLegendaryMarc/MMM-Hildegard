@@ -48,6 +48,7 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | --- | --- | --- |
 | `scale` | `4` | Größe eines Pixels in Bildschirmpixeln. 4 ergibt eine Katze von etwa 130 px. Bei 4K eher 6–8. |
 | `fps` | `60` | Bildrate. Auf langsamer Hardware `30`. |
+| `smoothTransitions` | `true` | Weiche Übergänge zwischen den Posen: Zwischenbilder beim Hinsetzen, Hinlegen, Strecken und Aufstehen, ein gerastertes Überblenden, sanftes Umdrehen und Blinzeln. `false` = harte Wechsel wie früher. |
 | `sleepiness` | `1` | Mehr als 1 = schläft länger, weniger als 1 = kürzer. |
 | `energy` | `1` | Mehr als 1 = insgesamt aktiver. |
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
@@ -117,6 +118,7 @@ Hildegard ist für den Pi 4 gebaut:
 - Kein Vollbild-Canvas. Katze und Spielzeug sind kleine Elemente, die per CSS-`transform` bewegt werden und von der GPU zusammengesetzt werden.
 - Die Katze wird nur neu gezeichnet, wenn sich ihr Pixelbild wirklich ändert, und Bilder werden zwischengespeichert.
 - Modulpositionen werden nur einmal pro Sekunde gemessen.
+- Die weichen Übergänge kosten fast nichts: Zwischenbilder kommen aus demselben Cache, und das Überblenden mischt nur die 38 × 30 Pixel des Sprites per Raster (keine Transparenz, keine Filter).
 - Bei 6-facher CPU-Drosselung im Browser braucht ein Frame im Schnitt rund 1,2 ms JavaScript.
 
 Falls es trotzdem ruckelt: `fps: 30` setzen und sicherstellen, dass Electron mit GPU-Beschleunigung läuft.
