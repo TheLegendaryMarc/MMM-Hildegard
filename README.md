@@ -52,13 +52,15 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `energy` | `1` | Mehr als 1 = insgesamt aktiver. |
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
 | `toyBoxPosition` | `"bottom_right"` | `bottom_right`, `bottom_left`, `bottom_center`, `top_right`, `top_left`. |
+| `toyBoxCollapsed` | `true` | Spielzeug versteckt sich hinter einem kleinen Katzenkopf-Knopf und klappt per Tippen auf. `false` zeigt alle Knöpfe dauerhaft. |
+| `toyBoxAutoClose` | `8000` | Millisekunden ohne Tippen, bis die Kiste wieder zuklappt (`0` = nie). |
 | `autoToys` | `true` | Sie holt sich ab und zu selbst ein Spielzeug. |
 | `randomToys` | `true` | Spielzeug wird zu zufälligen Zeiten ins Bild geworfen. |
 | `randomToyInterval` | `[5, 20]` | Minuten zwischen zwei zufälligen Spielzeugen (min, max). |
 | `randomToyTypes` | alle | Welche Spielzeuge: `"ball"`, `"mouse"`, `"laser"`, `"butterfly"`, `"treat"`. |
 | `catTree` | `false` | Kratzbaum anzeigen. `true` oder `{ side: "left" \| "right", x: 300, height: 0.45 }` (`height` als Anteil der Bildschirmhöhe oder in px). Steht er rechts, die Spielzeugkiste mit `toyBoxPosition` nach links legen. |
-| `rod` | `true` | Spielangel per Ziehen. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
-| `rodLength` | `150` | Schnurlänge (bei `scale: 4`). |
+| `rod` | `true` | Spielangel per Ziehen: der Faden hängt direkt am Finger, ohne Stab. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
+| `rodLength` | `110` | Schnurlänge (bei `scale: 4`). |
 | `rodLinger` | `5` | Sekunden, die die Angel nach dem Loslassen noch hängt. |
 | `petting` | `true` | Streicheln per Tippen. |
 | `climbModules` | `true` | An Modulseiten hochklettern. |

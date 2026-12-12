@@ -45,20 +45,65 @@
 	top: 0;
 	overflow: visible;
 }
-.hildegard-rod-line { fill: none; stroke: #d8d8d8; stroke-width: 1.5; }
-.hildegard-rod-stick { stroke: #a87444; stroke-width: 6; stroke-linecap: round; }
+.hildegard-rod-line { fill: none; stroke: #d8d8d8; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 
 .hildegard-toybox {
 	position: absolute;
 	display: flex;
+	align-items: center;
 	gap: 10px;
 	padding: 8px;
-	pointer-events: auto;
-	opacity: 0.28;
-	transition: opacity 0.4s;
+	pointer-events: none;
+	z-index: 10; /* stays tappable when she walks past */
 }
-.hildegard-toybox.awake,
-.hildegard-toybox:hover { opacity: 0.9; }
+.hildegard-toy-tray {
+	display: flex;
+	gap: 10px;
+}
+
+/* the little cat button */
+.hildegard-toy-toggle {
+	position: relative;
+	z-index: 1;
+	pointer-events: auto;
+	opacity: 0.45;
+	transition: opacity 0.35s, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.hildegard-toybox.open .hildegard-toy-toggle {
+	opacity: 0.95;
+	transform: scale(1.08);
+}
+.hildegard-toy-toggle:active { transform: scale(0.92); }
+
+/* toys slide out of the cat button, the nearest first, and back in.
+   Only transform + opacity are animated, which the Pi 4's GPU does for free. */
+.hildegard-toy-item {
+	--dir: -1;
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	transform: translateX(calc(var(--dir) * var(--n) * 62px)) scale(0.4) rotate(calc(var(--dir) * -90deg));
+	transition:
+		transform 0.32s cubic-bezier(0.55, 0, 0.75, 0.2) calc(var(--rn) * 35ms),
+		opacity 0.22s ease-in calc(var(--rn) * 35ms + 0.08s),
+		visibility 0s linear calc(var(--rn) * 35ms + 0.32s);
+}
+.hildegard-toybox.from-right .hildegard-toy-item { --dir: 1; }
+.hildegard-toybox.open .hildegard-toy-item {
+	opacity: 0.9;
+	visibility: visible;
+	pointer-events: auto;
+	transform: none;
+	transition:
+		transform 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) calc(var(--n) * 45ms),
+		opacity 0.2s ease-out calc(var(--n) * 45ms),
+		visibility 0s linear 0s;
+}
+/* without the cat button (toyBoxCollapsed: false) the old dim box */
+.hildegard-toybox.static { pointer-events: auto; opacity: 0.28; transition: opacity 0.4s; }
+.hildegard-toybox.static.awake,
+.hildegard-toybox.static:hover { opacity: 0.9; }
+.hildegard-toybox.static .hildegard-toy-item { transition: none; }
 .hildegard-bottom-right { right: 12px; bottom: 12px; }
 .hildegard-bottom-left { left: 12px; bottom: 12px; }
 .hildegard-top-right { right: 12px; top: 12px; }
@@ -79,6 +124,7 @@
 	touch-action: manipulation;
 }
 .hildegard-toy-btn:active { background: rgba(255, 255, 255, 0.2); }
+.hildegard-toy-item:active { transform: scale(0.92); }
 .hildegard-toy-btn canvas { image-rendering: pixelated; }
 .hildegard-laser-icon {
 	width: 14px;

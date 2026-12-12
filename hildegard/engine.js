@@ -51,13 +51,15 @@
 		debugHour: null,          // pretend it is this hour (0-24)
 		toyBox: true,             // touch buttons to drop toys
 		toyBoxPosition: "bottom_right",
+		toyBoxCollapsed: true,    // toys hide behind a little cat button
+		toyBoxAutoClose: 8000,    // ms until the toy box closes again (0 = never)
 		autoToys: true,           // she sometimes finds toys on her own
 		randomToys: true,         // toys get tossed in at random times
 		randomToyInterval: [5, 20], // minutes between random toys (min, max)
 		randomToyTypes: ["ball", "mouse", "laser", "butterfly", "treat"],
 		catTree: false,           // true or { side: "left"|"right", x: px, height: 0.45 }
 		rod: true,                // touch & drag anywhere = fishing rod
-		rodLength: 150,
+		rodLength: 110,
 		rodLinger: 5,             // seconds the rod stays after you let go
 		petting: true,            // tap her to pet her
 		climbModules: true,
@@ -193,6 +195,8 @@
 
 	E.stop = function () {
 		this.running = false;
+		clearTimeout(this._blinkT);
+		clearTimeout(this._boxT);
 		window.removeEventListener("resize", this._resize);
 		this.unbindInput();
 		if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
@@ -245,15 +249,13 @@
 		const svgNS = "http://www.w3.org/2000/svg";
 		this.rodSvg = document.createElementNS(svgNS, "svg");
 		this.rodSvg.setAttribute("class", "hildegard-rod");
-		this.rodStick = document.createElementNS(svgNS, "line");
-		this.rodStick.setAttribute("class", "hildegard-rod-stick");
 		this.rodLine = document.createElementNS(svgNS, "polyline");
 		this.rodLine.setAttribute("class", "hildegard-rod-line");
-		this.rodSvg.appendChild(this.rodStick);
 		this.rodSvg.appendChild(this.rodLine);
 		this.rodSvg.style.display = "none";
 		root.appendChild(this.rodSvg);
-		this.lureEl = pixelArt(ART.feather, TOY_PAL, S);
+		// a little smaller than the cat's pixels so it reads as a dainty toy
+		this.lureEl = pixelArt(ART.feather, TOY_PAL, Math.max(2, S - 1));
 		this.lureEl.className = "hildegard-sprite";
 		this.lureEl.style.display = "none";
 		root.appendChild(this.lureEl);
@@ -271,26 +273,131 @@
 		document.body.appendChild(root);
 	};
 
+	// Hildegard's face for the toy box button, 12 x 11, outlined so the
+	// black fur shows on a black mirror.
+	const CAT_FACE = [
+		".K........K.",
+		".KK......KK.",
+		"KKPK....KPKK",
+		"KKPPKkkKPPKK",
+		"KKKKKWWKKKKK",
+		"KEEEKWWKEEEK",
+		"KEeEKWWKEeEK",
+		"kKKKWWWWKKKk",
+		"KKKWWNNWWKKK",
+		".KWWWwwWWWK.",
+		"..WWWWWWWW.."
+	];
+	function catFace(eyes, pal, scale) {
+		const rows = CAT_FACE.map(function (r) { return r.split(""); });
+		const put = function (y, s) { rows[y].splice(1, 3, s[0], s[1], s[2]); rows[y].splice(8, 3, s[0], s[1], s[2]); };
+		if (eyes === "closed") { put(5, "KKK"); put(6, "lll"); }
+		else if (eyes === "happy") { put(5, "KlK"); put(6, "lKl"); }
+		else if (eyes === "wide") { put(5, "hee"); put(6, "eee"); }
+		// 1 px outline around the face
+		const h = rows.length + 2, w = rows[0].length + 2;
+		const out = [];
+		for (let y = 0; y < h; y++) {
+			let line = "";
+			for (let x = 0; x < w; x++) {
+				const at = function (yy, xx) { const r = rows[yy - 1]; const c = r && r[xx - 1]; return c && c !== "." ? c : null; };
+				const c = at(y, x);
+				if (c) line += c;
+				else if (at(y - 1, x) || at(y + 1, x) || at(y, x - 1) || at(y, x + 1)) line += "O";
+				else line += ".";
+			}
+			out.push(line);
+		}
+		return pixelArt(out, pal, scale);
+	}
+
 	E.buildToyBox = function () {
 		const self = this;
+		const cfg = this.cfg;
+		const pos = String(cfg.toyBoxPosition);
 		const box = this.toyBoxEl = document.createElement("div");
-		box.className = "hildegard-toybox hildegard-" + String(this.cfg.toyBoxPosition).replace("_", "-");
-		[["ball", ART.ball], ["mouse", ART.mouse0], ["laser", null], ["butterfly", ART.fly0], ["treat", ART.fish]].forEach(function (d) {
+		box.className = "hildegard-toybox hildegard-" + pos.replace("_", "-");
+		const collapsible = cfg.toyBoxCollapsed !== false;
+		if (!collapsible) box.classList.add("open", "static");
+		// toys fan out away from the screen edge the box sits at
+		if (!/left/.test(pos)) box.classList.add("from-right");
+
+		let toggle = null, faces = null;
+		const close = function () {
+			clearTimeout(self._boxT);
+			if (!collapsible) return;
+			box.classList.remove("open");
+			if (toggle) toggle.setAttribute("aria-expanded", "false");
+			if (faces) setFace("open");
+		};
+		const keepOpen = function () {
+			clearTimeout(self._boxT);
+			const ms = cfg.toyBoxAutoClose;
+			self._boxT = setTimeout(collapsible && ms ? close : function () { box.classList.remove("awake"); }, collapsible ? ms || 0 : 4000);
+		};
+		const setFace = function (k) {
+			if (!faces || toggle._face === k) return;
+			toggle._face = k;
+			toggle.replaceChild(faces[k], toggle.firstChild);
+		};
+
+		if (collapsible) {
+			const pal = Object.assign({}, SP.DEFAULT_PALETTE, cfg.colors || {});
+			faces = { open: catFace("open", pal, 3), happy: catFace("happy", pal, 3), closed: catFace("closed", pal, 3) };
+			toggle = document.createElement("button");
+			toggle.className = "hildegard-toy-btn hildegard-toy-toggle";
+			toggle.setAttribute("aria-label", "Spielzeugkiste");
+			toggle.setAttribute("aria-expanded", "false");
+			toggle.appendChild(faces.open);
+			toggle._face = "open";
+			toggle.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
+			toggle.addEventListener("click", function (ev) {
+				ev.stopPropagation();
+				if (box.classList.contains("open")) { close(); return; }
+				box.classList.add("open");
+				toggle.setAttribute("aria-expanded", "true");
+				setFace("happy");
+				keepOpen();
+			});
+			box.appendChild(toggle);
+			// she blinks now and then while the box is closed
+			const blink = function () {
+				self._blinkT = setTimeout(function () {
+					if (!box.classList.contains("open")) {
+						setFace("closed");
+						setTimeout(function () { if (!box.classList.contains("open")) setFace("open"); }, 140);
+					}
+					blink();
+				}, 3500 + Math.random() * 5000);
+			};
+			blink();
+		}
+
+		const tray = document.createElement("div");
+		tray.className = "hildegard-toy-tray";
+		const toys = [["ball", ART.ball], ["mouse", ART.mouse0], ["laser", null], ["butterfly", ART.fly0], ["treat", ART.fish]];
+		toys.forEach(function (d, i) {
 			const b = document.createElement("button");
-			b.className = "hildegard-toy-btn";
+			b.className = "hildegard-toy-btn hildegard-toy-item";
 			b.setAttribute("aria-label", d[0]);
+			// distance from the cat button: the nearest toy comes out first
+			const n = box.classList.contains("from-right") ? toys.length - i : i + 1;
+			b.style.setProperty("--n", n);
+			b.style.setProperty("--rn", toys.length + 1 - n);
 			if (d[1]) b.appendChild(pixelArt(d[1], TOY_PAL, 3));
 			else { const dot = document.createElement("span"); dot.className = "hildegard-laser-icon"; b.appendChild(dot); }
 			b.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
 			b.addEventListener("click", function (ev) {
 				ev.stopPropagation();
+				if (collapsible && !box.classList.contains("open")) return;
 				box.classList.add("awake");
-				clearTimeout(self._boxT);
-				self._boxT = setTimeout(function () { box.classList.remove("awake"); }, 4000);
+				keepOpen();
 				self.spawnToy(d[0], true);
 			});
-			box.appendChild(b);
+			tray.appendChild(b);
 		});
+		if (box.classList.contains("from-right")) box.insertBefore(tray, toggle);
+		else box.appendChild(tray);
 		this.root.appendChild(box);
 	};
 
@@ -1928,10 +2035,7 @@
 		if (!r) return;
 		const S = this.S;
 		this.rodLine.setAttribute("points", r.pts.map(function (p) { return Math.round(p.x) + "," + Math.round(p.y); }).join(" "));
-		// the stick: from the finger up and away, like a hand holding it
-		const dir = r.tipX > this.W / 2 ? 1 : -1;
-		this.rodStick.setAttribute("x1", Math.round(r.tipX)); this.rodStick.setAttribute("y1", Math.round(r.tipY));
-		this.rodStick.setAttribute("x2", Math.round(r.tipX + dir * 60 * S)); this.rodStick.setAttribute("y2", Math.round(r.tipY - 90 * S));
+		// no stick: the string hangs straight from the fingertip
 		const lw = this.lureEl.width, lh = this.lureEl.height;
 		const last = r.pts[r.pts.length - 1], prev = r.pts[r.pts.length - 2];
 		const ang = Math.atan2(last.x - prev.x, prev.y - last.y) * 57.3 + 180;
