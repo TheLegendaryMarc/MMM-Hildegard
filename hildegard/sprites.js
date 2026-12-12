@@ -312,17 +312,24 @@
 		g.mouth = [x + ((o.turn | 0) < 0 ? 12 - mx : mx), y + (Math.abs(o.turn | 0) === 2 ? 8.5 : 9.5)];
 	}
 
-	// Side body, 20 x 8, black back, white chest, belly and thigh.
+	// Side body, 20 x 8, drawn after the photo of Hildegard lying down: a
+	// round black saddle over back and flank that reaches down to the belly in
+	// the middle, the back rising a little toward the hips, white neck and
+	// chest in front and a big round white patch on the hind thigh.
+	// Row 0 is the rounded rump above the old body line, so the body is
+	// placed one row higher than its anchor (BODY_DY).
 	const BODY = [
-		"...KKKKKKKKKKKKKK...",
-		".KKKkkkkkkkkKKKKKKK.",
-		"KKKKKKKKKKKKKKKKKKKK",
-		"KKKKKKKKKKKKKKKKKWWW",
-		"WWKKKKKKKKKKKKKKWWWW",
-		"WWWKKKKKKKKKKKKWWWWW",
-		".WWWWWWWWWWWWWWWWWW.",
-		"..WWWWWWWWWWWWWWWW.."
+		"....KKKKKKK.........",
+		"..KKKKKKKKKKKK......",
+		".KKKKkkkkkkkkKKKK...",
+		"KKKKKKKKKKKKKKKKKWW.",
+		"KKKKKKKKKKKKKKKKWWWW",
+		"KKKWWWKKKKKKKKKWWWWW",
+		"KKWWWWWKKKKKKKWWWWWW",
+		".WWWWWWKKKKKKWWWWWW.",
+		"..WWWWWWKKKKWWWWWW.."
 	];
+	const BODY_DY = -1;
 
 	// --------------------------------------------------------------- tails
 
@@ -379,13 +386,11 @@
 			// arched back: the middle of the body rises
 			for (let c = 0; c < 20; c++) {
 				const dy = -Math.round(o.arch * Math.sin(Math.PI * c / 19));
-				for (let r = 0; r < BODY.length; r++) { const ch = BODY[r][c]; if (ch !== ".") g.set(5 + c, by + r + dy, ch); }
+				for (let r = 0; r < BODY.length; r++) { const ch = BODY[r][c]; if (ch !== ".") g.set(5 + c, by + r + BODY_DY + dy, ch); }
 			}
-		} else g.stamp(BODY, 5, by);
+		} else g.stamp(BODY, 5, by + BODY_DY);
 		g.leg(6, legTop, 23 - ph[0].lift, ph[0].dx, "W", true);
 		g.leg(19, legTop, 23 - ph[3].lift, ph[3].dx, "W", true);
-		// white hind thigh patch
-		g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
 		head(g, 20 + (o.headDx || 0), 1 + bob + (o.headDy || 0) + (o.low || 0), o.head);
 		return { base: [6, by + 1] };
 	}
@@ -405,8 +410,8 @@
 			for (let r = 0; r < BODY.length; r++) {
 				let ch = BODY[r][sc];
 				// more of the white chest shows as she turns toward you
-				if (ch === "K" && r >= 3 && w < 0.7 && d >= m(19)) ch = "W";
-				if (ch !== ".") g.set(d, by + r, ch);
+				if (ch === "K" && r >= 4 && w < 0.7 && d >= m(19)) ch = "W";
+				if (ch !== ".") g.set(d, by + r + BODY_DY, ch);
 			}
 		}
 		g.leg(m(6), legTop, 23, 0, "W", false);
@@ -430,10 +435,17 @@
 	}
 	const STILL = [{ dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }];
 
+	// Color of the sitting haunch: black rump and back, a big round white
+	// patch on the thigh down to the paw.
+	function thighPatch(x, y) {
+		const dx = (x - 12.5) / 4.6, dy = (y - 21) / 3.4;
+		return dx * dx + dy * dy <= 1 ? "W" : "K";
+	}
+
 	function sit(g, o) {
 		o = o || {};
-		// haunch
-		g.ellipse(11, 19, 6.5, 4.6, function (x, y) { return (y > 19 && x > 8) || (x > 14 && y > 17) ? "W" : "K"; });
+		// haunch: black, with the big round white thigh patch from the photo
+		g.ellipse(11, 19, 6.5, 4.6, thighPatch);
 		// chest / back
 		g.ellipse(17, 14.5, 4.6, 6.6, function (x, y) { return x >= 18 || (x >= 17 && y > 15) ? "W" : "K"; });
 		g.set(14, 11, "k"); g.set(13, 13, "k");
@@ -477,7 +489,7 @@
 	function earScratch(g, o) {
 		o = o || {};
 		const f = o.frame || 0;
-		g.ellipse(11, 19, 6.5, 4.6, function (x, y) { return (y > 19 && x > 8) ? "W" : "K"; });
+		g.ellipse(11, 19, 6.5, 4.6, thighPatch);
 		g.ellipse(17, 14.5, 4.6, 6.6, function (x, y) { return x >= 18 || (x >= 17 && y > 15) ? "W" : "K"; });
 		g.leg(20, 16, 23, 0, "w", true);
 		g.leg(18, 16, 23, 0, "W", true);
@@ -493,7 +505,7 @@
 	function sprawl(g, o) {
 		o = o || {};
 		const b = o.breath || 0;
-		g.stamp(BODY, 4, 15 - b);
+		g.stamp(BODY, 4, 15 - b + BODY_DY);
 		for (let x = 5; x < 23; x++) g.set(x, 22, "W");
 		// legs stretched out in front, paws a little apart
 		g.stamp(["WWWWWW..", "WWWWWWWW", ".......W"], 21, 19);
@@ -547,10 +559,12 @@
 
 	function loaf(g, o) {
 		o = o || {};
-		g.stamp(BODY, 4, 15 + (o.breath || 0));
-		// tucked white paws in front
-		g.stamp(["WWWW.WWW"], 18, 23);
-		g.set(5, 18, "W"); g.set(6, 19, "W");
+		g.stamp(BODY, 4, 15 + (o.breath || 0) + BODY_DY);
+		// like the photo: white front legs stretched out in front, the far
+		// one a shade darker, and the white hind paw under the thigh patch
+		g.stamp(["wwwwwwwww"], 21, 21);
+		g.stamp(["WWWWWWWWW", "WWWWWWWWWW"], 19, 22);
+		g.stamp(["WWWWW"], 8, 23);
 		head(g, 19, 8 + (o.headDy || 0), o.head);
 		return { base: [5, 21] };
 	}
@@ -575,7 +589,7 @@
 		const by = 14;
 		g.leg(9 + w, by + 6, 23, 0, "w", true);
 		g.leg(22, by + 6, 23, 1, "w", true);
-		g.stamp(BODY, 5 + w, by - (w ? 1 : 0));
+		g.stamp(BODY, 5 + w, by - (w ? 1 : 0) + BODY_DY);
 		g.stamp(["KKKKKK"], 17, by + 2); // keep shoulders low
 		g.leg(6 + w, by + 6, 23, 0, "W", true);
 		g.leg(19, by + 6, 23, 2, "W", true);
@@ -595,7 +609,7 @@
 			const dy = Math.round(lerp(10, 7 + c * 0.42, a)); // body tilts down to the front
 			for (let r = 0; r < rows.length; r++) {
 				const ch = rows[r][c];
-				if (ch !== ".") g.set(4 + Math.round(1 - a) + c, r + dy, ch);
+				if (ch !== ".") g.set(4 + Math.round(1 - a) + c, r + BODY_DY + dy, ch);
 			}
 		}
 		g.leg(5 + Math.round(1 - a), legTop, 23, 0, "W", true);
@@ -628,7 +642,7 @@
 			g.leg(9, by + 6, 20, -3, "w", false);
 			g.leg(22, by + 5, 21, 3, "w", true);
 		}
-		g.stamp(BODY, 5, by);
+		g.stamp(BODY, 5, by + BODY_DY);
 		if (up) {
 			g.leg(6, by + 6, 22, -7, "W", false);
 			reach(20, by + 6, "W");
@@ -659,39 +673,35 @@
 			by = 11;
 			g.leg(10, by + 6, 23, 4, "w", true);
 			g.leg(21, by + 6, 23, 1, "w", true);
-			g.stamp(BODY, 6, by);
+			g.stamp(BODY, 6, by + BODY_DY);
 			g.stamp(["KKKKKKKK", ".kkkkkk."].reverse(), 10, by - 2); // arched back
 			g.leg(8, by + 6, 23, 5, "W", true);
 			g.leg(19, by + 6, 23, 2, "W", true);
-			g.set(7, by + 3, "W"); g.set(8, by + 4, "W");
 			headX = 21; headY = 2; base = [7, by + 1];
 		} else if (st === "push") {
 			by = 10;
 			g.leg(8, by + 6, 23, -5, "w", true);
 			reach(23, by + 5, 7, "w");
-			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.stamp(BODY, 5, by + BODY_DY); g.stamp(BODY, 7, by + BODY_DY);
 			g.leg(6, by + 6, 23, -6, "W", false);
 			reach(21, by + 6, 8, "W");
-			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
 			headX = 23; headY = 1; base = [6, by + 1];
 		} else if (st === "reach") {
 			by = 10;
 			g.leg(8, by + 6, 20, -6, "w", false);
 			reach(23, by + 4, 8, "w");
-			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.stamp(BODY, 5, by + BODY_DY); g.stamp(BODY, 7, by + BODY_DY);
 			g.leg(6, by + 6, 21, -7, "W", false);
 			reach(21, by + 5, 9, "W");
-			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
 			headX = 23; headY = 0; base = [6, by + 1];
 		} else { // grip
 			by = 12;
 			const kick = o.kick ? 1 : 0; // hind paws scrabbling for a hold
 			g.leg(9, by + 6, 22 - kick, -3 + kick, "w", false);
 			g.leg(22, by + 6, 23, 3, "w", true);
-			g.stamp(BODY, 5, by);
+			g.stamp(BODY, 5, by + BODY_DY);
 			g.leg(6, by + 6, 23 - (1 - kick), -2 - kick, "W", true);
 			g.leg(19, by + 6, 23, 3, "W", true);
-			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
 			headX = 20; headY = 3; base = [6, by + 1];
 		}
 		head(g, headX, headY, o.head || { eyes: "wide" });
@@ -710,12 +720,11 @@
 			const dy = Math.max(0, Math.round((c - 11) * 0.3));
 			for (let r = 0; r < BODY.length; r++) {
 				const ch = BODY[r][c];
-				if (ch !== ".") g.set(5 + c, by + r + dy, ch);
+				if (ch !== ".") g.set(5 + c, by + r + BODY_DY + dy, ch);
 			}
 		}
 		g.leg(6, by + 6, 23, 0, "W", true);
 		g.leg(19, by + 6, 23, 2, "W", true);
-		g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
 		head(g, 22, 12 + dip, o.head || { eyes: "closed" });
 		return { base: [6, by + 1] };
 	}
