@@ -380,7 +380,10 @@
 		const m = s.floor ? 14 * this.S : 9 * this.S;
 		return [s.x1 + m, s.x2 - m];
 	};
+	// how far outside the screen she has to be to be fully hidden
+	E.offX = function () { return 24 * this.S; };
 	E.clampToSurf = function (s, x) {
+		if (s.floor && this.offscreenOK) return clamp(x, -this.offX(), this.W + this.offX());
 		const r = this.surfRange(s);
 		return r[0] > r[1] ? (s.x1 + s.x2) / 2 : clamp(x, r[0], r[1]);
 	};
@@ -389,8 +392,10 @@
 
 	E.spawnCat = function () {
 		const fl = this.surfaces.floor;
+		// she never pops up out of nowhere: she starts outside and walks in
+		const fromLeft = chance(0.5);
 		this.cat = {
-			x: rand(this.W * 0.2, this.W * 0.8), y: fl.y, surf: "floor", facing: chance(0.5) ? 1 : -1,
+			x: fromLeft ? -this.offX() : this.W + this.offX(), y: fl.y, surf: "floor", facing: fromLeft ? 1 : -1,
 			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, phase: 0
 		};
 		this.pose = { name: "sit", opts: {} };
@@ -469,6 +474,9 @@
 			this.sleeping = false;
 			this.cat.sx = this.cat.sy = 1;
 			this.cat.rot = 0;
+			this.away = false;
+			this.offscreenOK = false;
+			this.catEl.style.visibility = "";
 		}
 		// stay on top of modules that move
 		if (this.cat.mode === "ground") {
@@ -508,7 +516,7 @@
 				if (o.el === el && c.x >= o.x1 && c.x <= o.x2) { s = o; c.surf = id; }
 			}
 		}
-		if (!s || c.x < s.x1 - 6 * this.S || c.x > s.x2 + 6 * this.S) {
+		if (!s || (!s.floor && (c.x < s.x1 - 6 * this.S || c.x > s.x2 + 6 * this.S))) {
 			// the ground is gone: fall right away, whatever she was doing
 			this.pending = null;
 			this.sleeping = false;
@@ -572,6 +580,7 @@
 	// Behaviors are generators: each `yield` waits one frame and returns dt.
 
 	E.life = function* () {
+		if (this.cat.x < 0 || this.cat.x > this.W) yield* this.bEnter();
 		while (true) {
 			const a = this.activity();
 			const toy = this.interestingToy();
@@ -583,6 +592,7 @@
 				wander: 0.6 + 3 * a,
 				explore: 0.6 + 2.6 * a,
 				zoomies: 3.2 * a * a * a,
+				away: 0.35,
 				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
 				play: toy ? 3 + 9 * a : 0
 			};
@@ -597,6 +607,7 @@
 			else if (choice === "wander") yield* this.bWander();
 			else if (choice === "explore") yield* this.bExplore();
 			else if (choice === "zoomies") yield* this.bZoomies();
+			else if (choice === "away") yield* this.bAway();
 			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
 			else if (choice === "play") yield* this.bPlay(toy);
 			yield;
@@ -905,6 +916,38 @@
 	};
 
 	// ------------------------------------------------------------ behaviors
+
+	// Walk in from outside the screen (on start and after a stroll).
+	E.bEnter = function* () {
+		const c = this.cat;
+		const fromLeft = c.x < this.W / 2;
+		c.surf = "floor"; c.y = this.floorY; c.mode = "ground";
+		this.catEl.style.visibility = "";
+		this.offscreenOK = true;
+		const x = fromLeft ? rand(0.12, 0.4) * this.W : rand(0.6, 0.88) * this.W;
+		yield* this.walkTo(x, rand(13, 16) * this.S);
+		this.offscreenOK = false;
+		if (chance(0.5)) yield* this.wait(rand(1, 2.5), "stand", { head: { look: 1 } }, "up");
+	};
+
+	// Leave the screen for a while, like a cat off on her rounds.
+	E.bAway = function* () {
+		const self = this;
+		if (!(yield* this.goTo("floor", this.cat.x, 15 * this.S))) return;
+		const left = this.cat.x < this.W / 2;
+		this.offscreenOK = true;
+		yield* this.walkTo(left ? -this.offX() : this.W + this.offX(), 15 * this.S, function () { return self.rod || self.interestingToy(); });
+		if (this.cat.x > 0 && this.cat.x < this.W) { this.offscreenOK = false; return; } // something caught her eye
+		this.catEl.style.visibility = "hidden";
+		this.away = true;
+		const dur = rand(1, 6) * 60;
+		let e = 0;
+		while (e < dur && !this.rod && !this.wakeRequest && !(this.toys.length && chance(0.002))) e += (yield) * this.cfg.timeScale;
+		this.away = false;
+		// back from either side
+		this.cat.x = chance(0.5) ? -this.offX() : this.W + this.offX();
+		yield* this.bEnter();
+	};
 
 	E.bSit = function* () {
 		const dur = rand(4, 12);
