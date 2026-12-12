@@ -51,8 +51,8 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
 | `toyBoxPosition` | `"bottom_right"` | `bottom_right`, `bottom_left`, `bottom_center`, `top_right`, `top_left`. |
 | `autoToys` | `true` | Sie holt sich ab und zu selbst ein Spielzeug. |
-| `rod` | `true` | Spielangel per Ziehen. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
-| `rodLength` | `150` | Schnurlänge (bei `scale: 4`). |
+| `rod` | `true` | Spielangel per Ziehen: der Faden hängt direkt am Finger, ohne Stab. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
+| `rodLength` | `110` | Schnurlänge (bei `scale: 4`). |
 | `rodLinger` | `5` | Sekunden, die die Angel nach dem Loslassen noch hängt. |
 | `petting` | `true` | Streicheln per Tippen. |
 | `climbModules` | `true` | An Modulseiten hochklettern. |

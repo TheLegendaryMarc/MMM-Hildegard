@@ -17,7 +17,7 @@ Module.register("MMM-Hildegard", {
 		toyBoxPosition: "bottom_right",
 		autoToys: true,
 		rod: true,
-		rodLength: 150,
+		rodLength: 110,
 		rodLinger: 5,
 		petting: true,
 		climbModules: true,

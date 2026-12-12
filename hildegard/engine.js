@@ -53,7 +53,7 @@
 		toyBoxPosition: "bottom_right",
 		autoToys: true,           // she sometimes finds toys on her own
 		rod: true,                // touch & drag anywhere = fishing rod
-		rodLength: 150,
+		rodLength: 110,
 		rodLinger: 5,             // seconds the rod stays after you let go
 		petting: true,            // tap her to pet her
 		climbModules: true,
@@ -236,15 +236,13 @@
 		const svgNS = "http://www.w3.org/2000/svg";
 		this.rodSvg = document.createElementNS(svgNS, "svg");
 		this.rodSvg.setAttribute("class", "hildegard-rod");
-		this.rodStick = document.createElementNS(svgNS, "line");
-		this.rodStick.setAttribute("class", "hildegard-rod-stick");
 		this.rodLine = document.createElementNS(svgNS, "polyline");
 		this.rodLine.setAttribute("class", "hildegard-rod-line");
-		this.rodSvg.appendChild(this.rodStick);
 		this.rodSvg.appendChild(this.rodLine);
 		this.rodSvg.style.display = "none";
 		root.appendChild(this.rodSvg);
-		this.lureEl = pixelArt(ART.feather, TOY_PAL, S);
+		// a little smaller than the cat's pixels so it reads as a dainty toy
+		this.lureEl = pixelArt(ART.feather, TOY_PAL, Math.max(2, S - 1));
 		this.lureEl.className = "hildegard-sprite";
 		this.lureEl.style.display = "none";
 		root.appendChild(this.lureEl);
@@ -1622,10 +1620,7 @@
 		if (!r) return;
 		const S = this.S;
 		this.rodLine.setAttribute("points", r.pts.map(function (p) { return Math.round(p.x) + "," + Math.round(p.y); }).join(" "));
-		// the stick: from the finger up and away, like a hand holding it
-		const dir = r.tipX > this.W / 2 ? 1 : -1;
-		this.rodStick.setAttribute("x1", Math.round(r.tipX)); this.rodStick.setAttribute("y1", Math.round(r.tipY));
-		this.rodStick.setAttribute("x2", Math.round(r.tipX + dir * 60 * S)); this.rodStick.setAttribute("y2", Math.round(r.tipY - 90 * S));
+		// no stick: the string hangs straight from the fingertip
 		const lw = this.lureEl.width, lh = this.lureEl.height;
 		const last = r.pts[r.pts.length - 1], prev = r.pts[r.pts.length - 2];
 		const ang = Math.atan2(last.x - prev.x, prev.y - last.y) * 57.3 + 180;

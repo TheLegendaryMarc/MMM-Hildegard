@@ -45,8 +45,7 @@
 	top: 0;
 	overflow: visible;
 }
-.hildegard-rod-line { fill: none; stroke: #d8d8d8; stroke-width: 1.5; }
-.hildegard-rod-stick { stroke: #a87444; stroke-width: 6; stroke-linecap: round; }
+.hildegard-rod-line { fill: none; stroke: #d8d8d8; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 
 .hildegard-toybox {
 	position: absolute;
