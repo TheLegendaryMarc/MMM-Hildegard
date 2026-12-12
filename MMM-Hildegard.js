@@ -31,6 +31,7 @@ Module.register("MMM-Hildegard", {
 		minPlatformWidth: null,
 		showName: false,
 		name: "Hildegard",
+		smoothTransitions: true,
 		debug: false
 	},
 
