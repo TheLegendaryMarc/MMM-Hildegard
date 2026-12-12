@@ -659,6 +659,7 @@
 
 	E.planTransition = function (prev, next) {
 		// where she is visibly coming from: the in-between on screen, if any
+		if (this.trans && this.trans.turning) return; // finish turning first (endTurn blends on)
 		const shown = this.trans ? this.trans.frames[this.trans.i] : null;
 		const fromName = shown ? shown.name : prev.name;
 		const fromOpts = shown ? shown.opts : prev.opts;
@@ -694,14 +695,65 @@
 	};
 
 	E.updateTransition = function (dt) {
+		this.checkTurn();
 		const tr = this.trans;
 		if (!tr) return;
 		tr.e += dt;
 		while (tr.e >= tr.frames[tr.i].d) {
 			tr.e -= tr.frames[tr.i].d;
 			tr.i++;
-			if (tr.i >= tr.frames.length) { this.trans = null; return; }
+			if (tr.i >= tr.frames.length) {
+				this.trans = null;
+				if (tr.turning) this.endTurn(tr);
+				return;
+			}
 		}
+	};
+
+	// Turning around (left <-> right) on the ground: instead of mirroring the
+	// sprite in one frame, the body gets narrower while her face turns toward
+	// you, the picture flips while she faces you, and she widens again the
+	// other way. In the air or while climbing a quick squeeze is used instead.
+	E.checkTurn = function () {
+		const c = this.cat;
+		if (this.faceShown == null) this.faceShown = c.facing;
+		const tr = this.trans;
+		if (tr && tr.turning) {
+			// changed her mind before the flip: just turn back
+			if (c.facing === tr.oldFacing && tr.i < tr.flipAt) { this.trans = null; this.endTurn(tr, true); }
+			return;
+		}
+		if (c.facing === this.faceShown) return;
+		const old = this.faceShown;
+		this.faceShown = c.facing;
+		if (!this.cfg.smoothTransitions || c.mode !== "ground") return; // updateBody squeezes instead
+		const shown = tr ? tr.frames[tr.i] : this.pose;
+		const fam = SP.family(shown.name, shown.opts);
+		const fast = this.pose.name === "run" || fam === "crouch" || this.turnFast;
+		const tf = SP.turnFrames(fam === "crouch" ? "stand" : fam, fast);
+		if (!tf) return;
+		this.face = c.facing; // no squeeze on top of the drawn turn
+		this.trans = {
+			to: fam, i: 0, e: 0, turning: true, oldFacing: old, flipAt: tf.pre.length,
+			frames: tf.pre.concat(tf.post)
+		};
+	};
+
+	E.endTurn = function (tr, cancelled) {
+		if (!cancelled) {
+			// the head ends three quarters toward the new direction, then turns on by itself
+			this.headTurn = 1; this.headStepT = 0; this.headFacing = this.cat.facing;
+		}
+		// whatever pose the brain chose meanwhile: blend into it from standing/sitting
+		const shown = tr.frames[tr.frames.length - 1];
+		if (this.cfg.smoothTransitions) this.planTransition({ name: shown.name === "turnStand" ? "stand" : shown.name, opts: {} }, this.pose);
+	};
+
+	// Facing to draw with: the old one until the turn reaches its flip.
+	E.drawFacing = function () {
+		const tr = this.trans;
+		if (tr && tr.turning && tr.i < tr.flipAt) return tr.oldFacing;
+		return null;
 	};
 
 	// What to draw this frame: the in-between or the pose itself.
@@ -850,7 +902,7 @@
 	// natural view.
 
 	// side-view bodies look where they go; front-facing ones look at you
-	const HEAD_DEFAULT = { walk: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	const HEAD_DEFAULT = { turnStand: 0, walk: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
 	// how far she will turn her head while watching something, per pose
 	const HEAD_FREE = { stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
 
@@ -974,11 +1026,15 @@
 
 	E.headOpts = function (h) {
 		h = Object.assign({ eyes: "open" }, h || {});
+		if (h.turnFix != null) { h.turn = h.turnFix; delete h.turnFix; if (!h.turn) delete h.turn; h.look = 2; return this.faceDetails(h); }
 		h.turn = this.headTurn || 0;
 		if (!h.turn) delete h.turn;
 		if (this.gazeUp && (h.eyes === "open" || h.eyes === "wide")) h.look = 0;
 		else if (h.turn) { if (h.look === 2 || h.look === -1) delete h.look; } // the head already turned that way
 		else if (this.headGoal) h.look = this.headGoal > 0 ? 1 : -1; // the eyes lead, the head follows
+		return this.faceDetails(h);
+	};
+	E.faceDetails = function (h) {
 		if (this.blinkT < 0 && (h.eyes === "open" || h.eyes === "wide")) h.eyes = "closed";
 		if (this.earT < 0 && !h.ears) h.ears = (this.earT > -0.09) ? "twitchL" : "twitchR";
 		return h;
@@ -1043,7 +1099,8 @@
 		const px0 = Math.round(c.x - (SP.OX + 16) * S);
 		const py0 = Math.round(c.y - (SP.FEET_ROW + 1) * S);
 		// turning: narrow in the middle of the turn, never a zero-width sliver
-		const fc = this.face == null ? c.facing : this.face;
+		const dfc = this.drawFacing();
+		const fc = dfc != null ? dfc : this.face == null ? c.facing : this.face;
 		const fx = (fc === 0 ? c.facing : Math.sign(fc)) * (0.3 + 0.7 * Math.abs(fc));
 		const rot = this.rotShown == null ? c.rot + c.tilt : this.rotShown;
 		this.catXf = { fx: fx * c.sx, rot: rot };
@@ -1150,6 +1207,16 @@
 			const dx = tx - c.x;
 			if (Math.abs(dx) < 1.5) break;
 			if (abort && abort()) return false;
+			if (this.cfg.smoothTransitions && c.mode === "ground" && (dx > 0 ? 1 : -1) !== c.facing && Math.abs(dx) > 4 * S) {
+				// turn around on the spot first instead of moonwalking
+				this.turnFast = run;
+				this.setPose("stand", { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
+				c.facing = dx > 0 ? 1 : -1;
+				let e = 0;
+				do { e += yield; } while (this.trans && this.trans.turning && e < 0.5);
+				this.turnFast = false;
+				continue;
+			}
 			const dt = yield;
 			c.facing = dx > 0 ? 1 : -1;
 			const step = Math.min(Math.abs(dx), speed * dt);
@@ -1164,11 +1231,19 @@
 
 	E.turn = function* (dir) {
 		if (this.cat.facing === dir) return;
-		// head first: she looks back over her shoulder, then the body follows
-		this.setPose("stand", { head: { turn: -2 } }, "up");
-		yield* this.wait(this.cfg.smoothTransitions ? 0.26 : 0.12);
+		if (!this.cfg.smoothTransitions) {
+			this.setPose("stand", { head: { turn: -2 } }, "up");
+			yield* this.wait(0.12);
+			this.cat.facing = dir;
+			yield* this.wait(0.12);
+			return;
+		}
+		// head first: a glance back over her shoulder, then she turns around
+		if (/^(sit|loaf|curl)/.test(this.pose.name) === false) this.setPose("stand", { head: { turn: -1 } }, "up");
+		yield* this.wait(0.1);
 		this.cat.facing = dir;
-		yield* this.wait(0.12);
+		let e = 0;
+		do { e += yield; } while (this.trans && this.trans.turning && e < 0.6);
 	};
 
 	// Parabolic jump to (x, surface top). Surface y is re-read every frame.
