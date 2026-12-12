@@ -18,6 +18,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Spielzeugkiste** (unten rechts, dezent): Wollknäuel, Aufziehmaus, Laserpunkt, Schmetterling und ein Leckerli (Fisch). Sie findet aber auch von selbst mal ein Spielzeug.
 - **Kratzbaum** (optional, `catTree: true`): ein schlichter Pixel-Kratzbaum mit Sisal-Stamm, drei grauen Etagen und einem baumelnden Pompon. Hildegard kratzt am Stamm, klettert hoch, haut nach dem Pompon, tobt zwischen den Etagen herum und schläft gern ganz oben.
 - **Keine Endlosschleifen**: Jede Handlung wird aus Varianten zusammengewürfelt, mit zufälligen Dauern und Tempi. Sitzen (von vorn, von der Seite, als Brotlaib), Putzen (Pfote, Gesicht, Brust, Flanke, Ohr kratzen mit dem Hinterbein), Gähnen, Strecken (Vorderkörper-Dehnung oder Katzenbuckel), Schlafen (eingerollt, ausgestreckt, Brotlaib, mit Umdrehen im Schlaf), Milchtritt, Schnuppern, Langsam-Blinzeln. Auch Schwanzbewegung, Blinzeln und Schrittlänge variieren ständig.
+- **Spielzeug wegtragen**: Hildegard nimmt das Wollknäuel oder die erlegte Aufziehmaus ins Maul und trägt es weg: auf ein Modul, in eine Ecke oder in ihr Lieblingsversteck. Die Maus baumelt dabei im Maul, auch beim Springen und Klettern. Am Ziel legt sie die Beute ab und schaut dich stolz an. Wird sie unterwegs abgelenkt, lässt sie das Spielzeug fallen.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
 
 ## Installation
