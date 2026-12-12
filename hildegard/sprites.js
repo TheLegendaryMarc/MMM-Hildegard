@@ -148,6 +148,19 @@
 		} else if (mouth === "carry") {
 			// jaws closed around something: a dark grip line under the nose
 			rows[9][5] = "m"; rows[9][6] = "m";
+		} else if (mouth === "chew") {
+			rows[10] = "..WWWmmWWW..".split("");
+		} else if (mouth === "lickL" || mouth === "lickR") {
+			// licking the lips: the tongue curls out at one corner of the mouth
+			rows[9] = ".KWWWwwWWWK.".split("");
+			rows[10] = "..WWWWWWWW..".split("");
+			if (mouth === "lickL") { rows[9][3] = "t"; rows[10][3] = "t"; rows[10][4] = "m"; rows[10][2] = "t"; }
+			else { rows[9][8] = "t"; rows[10][8] = "t"; rows[10][7] = "m"; rows[10][9] = "t"; }
+		} else if (mouth === "lickUp") {
+			// tongue sweeping up over the nose
+			rows[8] = "KKKWWttWWKKK".split("");
+			rows[9] = ".KWWWttWWWK.".split("");
+			rows[10] = "..WWWmmWWW..".split("");
 		} else if (mouth === "meow") {
 			rows[9] = ".KWWWmmWWWK.".split("");
 			rows[10] = "..WWWmmWWW..".split("");
@@ -524,21 +537,26 @@
 		return { base: base };
 	}
 
+	// Eating from a bowl: crouched, shoulders low, head down at the bowl.
+	// dip: 0 = muzzle at the rim, 1-2 = deeper in the bowl, -3 = head up chewing.
 	function eat(g, o) {
 		o = o || {};
-		g.leg(9, 17, 23, 0, "w", true);
-		g.leg(21, 17, 23, 0, "w", true);
+		const dip = o.dip || 0;
+		const by = 14;
+		g.leg(9, by + 6, 23, 0, "w", true);
+		g.leg(22, by + 5, 23, 1, "w", true);
 		for (let c = 0; c < 20; c++) {
-			const dy = Math.max(0, Math.round((c - 10) * 0.35));
+			const dy = Math.max(0, Math.round((c - 11) * 0.3));
 			for (let r = 0; r < BODY.length; r++) {
 				const ch = BODY[r][c];
-				if (ch !== ".") g.set(5 + c, 10 + r + dy, ch);
+				if (ch !== ".") g.set(5 + c, by + r + dy, ch);
 			}
 		}
-		g.leg(6, 17, 23, 0, "W", true);
-		g.leg(19, 18, 23, 0, "W", true);
-		head(g, 22, 12 + (o.chew || 0), o.head || { eyes: "happy" });
-		return { base: [6, 11] };
+		g.leg(6, by + 6, 23, 0, "W", true);
+		g.leg(19, by + 6, 23, 2, "W", true);
+		g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+		head(g, 22, 12 + dip, o.head || { eyes: "closed" });
+		return { base: [6, by + 1] };
 	}
 
 	function lerp(a, b, t) { return a + (b - a) * t; }

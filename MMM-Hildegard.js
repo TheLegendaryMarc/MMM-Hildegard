@@ -36,11 +36,16 @@ Module.register("MMM-Hildegard", {
 		showName: false,
 		name: "Hildegard",
 		smoothTransitions: true,
+		feeding: true,
+		bowlPosition: null,
+		mealTimes: [7, 18],
+		hungerHours: 8,
+		rememberHunger: true,
 		debug: false
 	},
 
 	getScripts: function () {
-		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js")];
+		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js")];
 	},
 
 	getStyles: function () {

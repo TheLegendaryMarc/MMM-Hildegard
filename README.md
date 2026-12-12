@@ -20,6 +20,8 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Keine Endlosschleifen**: Jede Handlung wird aus Varianten zusammengewürfelt, mit zufälligen Dauern und Tempi. Sitzen (von vorn, von der Seite, als Brotlaib), Putzen (Pfote, Gesicht, Brust, Flanke, Ohr kratzen mit dem Hinterbein), Gähnen, Strecken (Vorderkörper-Dehnung oder Katzenbuckel), Schlafen (eingerollt, ausgestreckt, Brotlaib, mit Umdrehen im Schlaf), Milchtritt, Schnuppern, Langsam-Blinzeln. Auch Schwanzbewegung, Blinzeln und Schrittlänge variieren ständig.
 - **Spielzeug wegtragen**: Hildegard nimmt das Wollknäuel oder die erlegte Aufziehmaus ins Maul und trägt es weg: auf ein Modul, in eine Ecke oder in ihr Lieblingsversteck. Die Maus baumelt dabei im Maul, auch beim Springen und Klettern. Am Ziel legt sie die Beute ab und schaut dich stolz an. Wird sie unterwegs abgelenkt, lässt sie das Spielzeug fallen.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
+- **Füttern**: Unten auf dem Boden steht ihr Napf. Antippen, und ein Messbecher kippt Trockenfutter hinein. Hildegard hört das, kommt angelaufen (je hungriger, desto schneller, und auch aus dem Schlaf), steckt den Kopf in den Napf und frisst Happen für Happen, hebt zwischendurch kauend den Kopf und schaut sich um. Danach tritt sie zurück, leckt sich das Maul und putzt sich das Gesicht. Nach einer großen Mahlzeit gibt es oft ein Verdauungsnickerchen.
+- **Hunger**: Sie wird mit der Zeit hungrig, am schnellsten um ihre Essenszeiten (Standard 7 und 18 Uhr). Ist sie hungrig und der Napf leer, setzt sie sich daneben und miaut dich an. Ist sie satt, schnuppert sie nur kurz oder frisst ein paar Happen und lässt den Rest für später. Hunger und Napfinhalt bleiben über einen Neustart erhalten.
 
 ## Installation
 
@@ -75,6 +77,11 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `colors` | `{}` | Farben überschreiben, siehe unten. |
 | `showName` | `false` | Namen unter der Katze anzeigen. |
 | `zIndex` | `1000` | Ebene der Katze. |
+| `feeding` | `true` | Futternapf anzeigen; Antippen füllt ihn. |
+| `bowlPosition` | `null` | Wo der Napf steht, 0 (links) bis 1 (rechts). Standard: weg von der Spielzeugkiste. |
+| `mealTimes` | `[7, 18]` | Essenszeiten (Stunden). Um diese Zeiten wird sie schneller hungrig und wartet am Napf. |
+| `hungerHours` | `8` | Ungefähr so viele Stunden nach dem Fressen ist sie wieder richtig hungrig. |
+| `rememberHunger` | `true` | Hunger und Napfinhalt im Browser speichern. |
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |
 | `debugHour` | `null` | Uhrzeit vortäuschen (0–24), zum Testen. |
 | `timeScale` | `1` | Zeitraffer für Schlaf- und Sitzdauern, zum Testen. |
@@ -105,6 +112,7 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 | `HILDEGARD_TOY` | `"ball"`, `"mouse"`, `"laser"`, `"butterfly"`, `"treat"` | Spielzeug ins Bild werfen |
 | `HILDEGARD_SLEEP` | – | Sie legt sich sofort schlafen |
 | `HILDEGARD_WAKE` | – | Aufwecken |
+| `HILDEGARD_FEED` | – | Napf füllen |
 | `USER_PRESENCE` | `true` | Wird jemand erkannt, wacht sie manchmal auf |
 
 ## Demo ohne MagicMirror
@@ -129,4 +137,5 @@ Falls es trotzdem ruckelt: `fps: 30` setzen und sicherstellen, dass Electron mit
 - `MMM-Hildegard.js`: das MagicMirror-Modul (startet die Engine nach `DOM_OBJECTS_CREATED`)
 - `hildegard/sprites.js`: die Pixel-Art, aus Einzelteilen (Kopf, Körper, Beine, prozeduraler Schwanz) zusammengesetzt
 - `hildegard/engine.js`: Welt, Wegfindung über die Module, Verhalten, Spielzeug, Spielangel
+- `hildegard/feeding.js`: Futternapf, Hunger, Fressen und Maul lecken
 - `MMM-Hildegard.css`: Ebenen und Spielzeugkiste

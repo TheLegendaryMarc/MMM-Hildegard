@@ -48,11 +48,14 @@
 		<label><input type="checkbox" id="dbg"> Flächen zeigen</label>
 		<button data-t="HILDEGARD_SLEEP">Schlafen</button>
 		<button data-t="HILDEGARD_WAKE">Aufwecken</button>
-		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln</div>
+		<button data-t="HILDEGARD_FEED">Napf füllen</button>
+		<button id="hungry">Hunger machen</button>
+		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln<br>Tippen auf den Napf = füttern</div>
 	</div>
 
 	<script src="../hildegard/sprites.js"></script>
 	<script src="../hildegard/engine.js"></script>
+	<script src="../hildegard/feeding.js"></script>
 	<script>
 		const q = new URLSearchParams(location.search);
 		const cfg = {
@@ -80,6 +83,7 @@
 			const p = new URLSearchParams(location.search); p.set("debug", e.target.checked ? "1" : "0"); location.search = p;
 		};
 		document.querySelectorAll("#panel [data-t]").forEach((b) => { b.onclick = () => engine.notify(b.dataset.t); });
+		document.getElementById("hungry").onclick = () => { engine.hunger = 0.9; };
 		document.getElementById("toggle").onclick = () => document.getElementById("panel").classList.toggle("hide");
 		["pointerdown", "pointerup", "pointermove"].forEach((n) => document.getElementById("panel").addEventListener(n, (e) => e.stopPropagation()));
 		// live clock in the fake clock module

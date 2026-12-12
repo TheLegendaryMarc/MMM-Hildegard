@@ -215,6 +215,7 @@
 			case "HILDEGARD_TOY": this.spawnToy((payload && payload.type) || payload || "ball"); break;
 			case "HILDEGARD_SLEEP": this.forceSleep = true; this.interrupt(this.bSleep(true), "sleep"); break;
 			case "HILDEGARD_WAKE": this.wakeRequest = true; break;
+			case "HILDEGARD_FEED": if (this.fillBowl) this.fillBowl(); break;
 			case "USER_PRESENCE": if (payload === true && chance(0.5)) this.wakeRequest = true; break;
 			default: break;
 		}
@@ -274,6 +275,7 @@
 
 		if (cfg.toyBox) this.buildToyBox();
 		document.body.appendChild(root);
+		if (this.buildBowl) this.buildBowl();
 	};
 
 	// Hildegard's face for the toy box button, 12 x 11, outlined so the
@@ -412,6 +414,7 @@
 			this.rodSvg.setAttribute("width", this.W);
 			this.rodSvg.setAttribute("height", this.H);
 		}
+		if (this.bowl) this.placeBowl();
 		if (this.treeHost) this.layoutTree();
 	};
 
@@ -751,6 +754,7 @@
 		this.updateTree(dt);
 		this.updateRandomToys(ldt);
 		this.updateEmotes(dt);
+		if (this.updateFeeding) this.updateFeeding(dt);
 
 		// interrupts happen only with four paws on the ground
 		if (this.pending && this.cat.mode === "ground") {
@@ -782,7 +786,7 @@
 		c.sx = lerp(c.sx, 1, Math.min(1, dt * 10));
 		c.sy = lerp(c.sy, 1, Math.min(1, dt * 10));
 		if (c.mode !== "air") c.tilt = lerp(c.tilt, 0, Math.min(1, dt * 12));
-		if (this.debugInfo) this.debugInfo.textContent = (this.hour || 0).toFixed(1) + "h  activity " + this.activity().toFixed(2) + "  " + (this.doing || "");
+		if (this.debugInfo) this.debugInfo.textContent = (this.hour || 0).toFixed(1) + "h  activity " + this.activity().toFixed(2) + (this.bowl ? "  hunger " + this.hunger.toFixed(2) + "  bowl " + this.food.toFixed(2) : "") + "  " + (this.doing || "");
 	};
 
 	E.interrupt = function (gen, label) {
@@ -979,6 +983,7 @@
 				play: toy ? 3 + 9 * a : 0,
 				carry: this.carryableToy() ? 0.8 + 2.4 * a : 0
 			};
+			if (this.feedingWeights) this.feedingWeights(w);
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
 			this.wakeRequest = false;
 			const choice = weighted(w);
@@ -995,6 +1000,8 @@
 			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
 			else if (choice === "play") yield* this.bPlay(toy);
 			else if (choice === "carry") yield* this.bCarry(this.carryableToy());
+			else if (choice === "eat") yield* this.bEatBowl(false);
+			else if (choice === "beg") yield* this.bBeg();
 			yield;
 		}
 	};
@@ -1958,7 +1965,7 @@
 		yield* this.wait(0.3, "eat", { head: { eyes: "open" } }, "up");
 		if (gone() || !toy.surf || Math.abs(toy.x - c.x) > 22 * S) return;
 		this.grabToy(toy);
-		yield* this.wait(0.16, "eat", { chew: 1, head: { eyes: "happy" } }, "up");
+		yield* this.wait(0.16, "eat", { dip: 1, head: { eyes: "happy" } }, "up");
 		yield* this.wait(0.22, "stand", { head: { eyes: "open" } }, "up");
 		// 3. carry it, tail up, proud trot
 		const dest = this.carryTarget(toy);
@@ -2156,10 +2163,11 @@
 		const c = this.cat;
 		c.facing = toy.x > c.x ? 1 : -1;
 		for (let i = 0; i < 8; i++) {
-			yield* this.wait(0.25, "eat", { chew: i % 2, head: { eyes: "happy" } }, "up");
+			yield* this.wait(0.25, "eat", { dip: i % 2, head: { eyes: "closed", mouth: i % 2 ? "chew" : "closed" } }, "up");
 			if (i === 3) this.emote("heart");
 		}
 		this.removeToy(toy);
+		if (this.hunger != null) this.hunger = Math.max(0, this.hunger - 0.06);
 		yield* this.wait(0.4, "sit", { head: { eyes: "happy", mouth: "tongue" } }, "up");
 		yield* this.wait(0.8, "sit", { head: { eyes: "happy" } }, "up");
 		this.emote("heart");
@@ -2343,6 +2351,7 @@
 		if (p.moved > 12) return;
 		// a tap
 		const S = this.S, c = this.cat;
+		if (this.tapBowl && this.tapBowl(p.x, p.y)) return;
 		if (this.cfg.petting && Math.abs(p.x - c.x) < 14 * S && p.y < c.y + 3 * S && p.y > c.y - 22 * S) { this.pet(); return; }
 		for (let i = 0; i < this.toys.length; i++) {
 			const t = this.toys[i];
@@ -2367,6 +2376,8 @@
 			if (chance(0.3)) this.wakeRequest = true;
 			return;
 		}
+		// busy eating: she enjoys it but keeps her head in the bowl
+		if (this.doing === "eat bowl" && this.pose.name === "eat") { this.emote("heart"); return; }
 		this.interrupt(this.bPetted(), "petted");
 	};
 
