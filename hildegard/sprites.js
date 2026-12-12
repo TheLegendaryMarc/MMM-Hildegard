@@ -274,34 +274,35 @@
 	function sitFront(g, o) {
 		o = o || {};
 		const b = o.breath || 0;
-		// haunches
-		g.ellipse(9.5, 19.2, 4.6, 4.4, function (x, y) { return y < 17 && x < 9 ? "k" : "K"; });
-		g.ellipse(22.5, 19.2, 4.6, 4.4, function (x, y) { return y < 17 && x > 23 ? "k" : "K"; });
+		// haunches, only a little wider than the head
+		g.ellipse(11.5, 19.6, 3.4, 4.0, function (x, y) { return y < 17 && x < 11 ? "k" : "K"; });
+		g.ellipse(19.5, 19.6, 3.4, 4.0, function (x, y) { return y < 17 && x > 20 ? "k" : "K"; });
 		// torso: black sides, white chest and belly
-		g.ellipse(16, 15.5 - b * 0.5, 6.6, 7.6 + b * 0.5, function (x, y) {
-			const half = y < 12 ? 3.5 : 4.4;
+		g.ellipse(15.5, 15.5 - b * 0.5, 5.0, 7.6 + b * 0.5, function (x, y) {
+			const half = y < 12 ? 2.6 : 3.2;
 			if (Math.abs(x - 15.5) <= half) return "W";
 			return Math.abs(x - 15.5) <= half + 1 && y > 13 ? "w" : "K";
 		});
 		// hind paws peeking out
-		g.stamp(["WWW"], 6, 23);
-		g.stamp(["WWW"], 23, 23);
+		g.stamp(["WW"], 9, 23);
+		g.stamp(["WW"], 21, 23);
 		// front legs
 		const paw = o.paw;
 		for (let y = 16; y <= 22; y++) {
-			if (paw !== "lick") { g.set(12, y, "W"); g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
-			g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W"); g.set(19, y, "W");
+			if (paw !== "lick") { g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
+			g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W");
 		}
-		if (paw !== "lick") g.stamp(["WWWWw"], 11, 23);
-		g.stamp(["wWWWW"], 16, 23);
+		if (paw !== "lick") g.stamp(["WWWw"], 12, 23);
+		g.stamp(["wWWW"], 16, 23);
 		head(g, 10, 1 + (o.headDy || 0), Object.assign({ look: 2 }, o.head || {}));
 		if (paw === "lick") {
 			// left paw lifted to the mouth
-			const pts = [[12, 17], [12, 16], [12, 15], [12, 14], [13, 13], [13, 12]];
+			const pts = [[13, 17], [13, 16], [13, 15], [13, 14], [13, 13], [13, 12]];
 			pts.forEach(function (q) { g.set(q[0] - 1, q[1], "w"); g.set(q[0], q[1], "W"); g.set(q[0] + 1, q[1], "W"); g.set(q[0] + 2, q[1], "w"); });
-			g.stamp(["wWWWw", ".www."], 11, 10 + (o.headDy || 0));
+			g.stamp(["wWWWw", ".www."], 12, 10 + (o.headDy || 0));
 		}
-		return { base: [24, 21], tail: { angle: -0.15, curl: -0.05, len: 9 } };
+		// tail lies close around the side
+		return { base: [21, 22], tail: { angle: -0.1, curl: -0.09, len: 8 } };
 	}
 
 	function loaf(g, o) {
