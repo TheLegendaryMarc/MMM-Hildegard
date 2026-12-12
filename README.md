@@ -14,6 +14,10 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Tagesrhythmus wie eine echte Katze**: aktiv in der Dämmerung (morgens um 6–7 und abends um 19–20 Uhr), mittags und nachts viel Schlaf, und gegen 3 Uhr nachts gibt es manchmal einen kurzen Zoomies-Anfall. Was sie tut, wird zufällig gewürfelt, aber nach Tageszeit gewichtet.
 - **Verhalten**: Laufen, Rennen, Herumschauen, Sitzen, Putzen (Pfote lecken, Gesicht waschen), Gähnen, Strecken, Dösen im „Brotlaib“, Zusammengerollt schlafen mit Atmen und Zzz, Ohrenzucken, Blinzeln, Schwanzzucken, Zoomies.
 - **Module als Möbel**: Sie erkennt die Kästen der anderen Module, springt darauf, klettert an ihren Seiten und am Bildschirmrand hoch, schläft gern oben drauf und springt wieder herunter. Verschwindet ein Modul, fällt sie (und landet auf den Pfoten).
+- **Kopfdrehen**: Hildegard dreht den Kopf. Er hat fünf Ansichten (frontal, dreiviertel und Profil, jeweils zu beiden Seiten) und dreht sich immer Schritt für Schritt hindurch, nie ruckartig. Beim Laufen, Rennen, Springen, Klettern, Lauern und Fressen sieht man sie im Profil. Im Sitzen schaut sie sich um, mal zu dir, mal über die Schulter. Der Spielangel, gejagtem Spielzeug und Schmetterlingen folgt sie mit Kopf und Augen. Vor dem Umdrehen schaut sie erst zurück, beim Putzen der Flanke dreht sie den Kopf nach hinten.
+
+![Kopfansichten](docs/heads.png)
+
 - **Spielangel**: Mit dem Finger irgendwo über den Bildschirm ziehen, und an der Schnur baumelt eine Feder. Hildegard lauert, wackelt mit dem Po, springt und haut danach. Kurz tippen lässt die Angel ein paar Sekunden an der Stelle hängen.
 - **Spielzeugkiste** (unten rechts, dezent): Wollknäuel, Aufziehmaus, Laserpunkt, Schmetterling und ein Leckerli (Fisch). Sie findet aber auch von selbst mal ein Spielzeug.
 - **Kratzbaum** (optional, `catTree: true`): ein schlichter Pixel-Kratzbaum mit Sisal-Stamm, drei grauen Etagen und einem baumelnden Pompon. Hildegard kratzt am Stamm, klettert hoch, haut nach dem Pompon, tobt zwischen den Etagen herum und schläft gern ganz oben.
@@ -51,7 +55,7 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | --- | --- | --- |
 | `scale` | `4` | Größe eines Pixels in Bildschirmpixeln. 4 ergibt eine Katze von etwa 130 px. Bei 4K eher 6–8. |
 | `fps` | `60` | Bildrate. Auf langsamer Hardware `30`. |
-| `smoothTransitions` | `true` | Weiche Übergänge zwischen den Posen: Zwischenbilder beim Hinsetzen, Hinlegen, Strecken und Aufstehen, ein gerastertes Überblenden, sanftes Umdrehen und Blinzeln. `false` = harte Wechsel wie früher. |
+| `smoothTransitions` | `true` | Weiche Übergänge zwischen den Posen: Zwischenbilder beim Hinsetzen, Hinlegen, Strecken und Aufstehen, ein gerastertes Überblenden, sanftes Umdrehen, Kopfdrehen in Zwischenschritten und Blinzeln. `false` = harte Wechsel wie früher. |
 | `sleepiness` | `1` | Mehr als 1 = schläft länger, weniger als 1 = kürzer. |
 | `energy` | `1` | Mehr als 1 = insgesamt aktiver. |
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
