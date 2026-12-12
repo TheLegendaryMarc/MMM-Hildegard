@@ -36,7 +36,7 @@ Module.register("MMM-Hildegard", {
 		showName: false,
 		name: "Hildegard",
 		smoothTransitions: true,
-		feeding: true,
+		feeding: false,
 		bowlPosition: null,
 		mealTimes: [7, 18],
 		hungerHours: 8,

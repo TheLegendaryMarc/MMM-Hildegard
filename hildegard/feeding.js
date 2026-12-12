@@ -21,7 +21,7 @@
 	const ease = function (t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 	Object.assign(HE.DEFAULTS, {
-		feeding: true,          // food bowl on the floor, tap it to fill it
+		feeding: false,         // food bowl on the floor, tap it to fill it (off by default)
 		bowlPosition: null,     // 0..1 across the screen; default: away from the toy box
 		mealTimes: [7, 18],     // hours when she gets hungry fastest and waits at her bowl
 		hungerHours: 8,         // hours from "just ate" to "really hungry"
