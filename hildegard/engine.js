@@ -947,6 +947,15 @@
 
 	E.updateTail = function (dt) {
 		const m = this.tailMood || TAIL.sit;
+		if (this.sleeping) {
+			// asleep: the tail settles into place once and then stays still
+			const ks = Math.min(1, dt * 5);
+			this.twitch = 0;
+			this.tail.angle = lerp(this.tail.angle, m.angle, ks);
+			this.tail.curl = lerp(this.tail.curl, m.curl, ks);
+			this.tail.sway = lerp(this.tail.sway, 0, ks);
+			return;
+		}
 		// the tail's mood drifts a little, so its sway never repeats exactly
 		const tv = this.tv || (this.tv = { amp: 1, freq: 1, ang: 0, ta: 1, tf: 1, tg: 0, next: 0 });
 		tv.next -= dt;
@@ -1716,27 +1725,17 @@
 
 		const minutes = lerp(14, 2, a) * rand(0.5, 1.4) * this.cfg.sleepiness;
 		const dur = minutes * 60;
-		let pos = weighted({ curl: 3, sprawl: 1.5, loaf: 0.7 });
-		let e = 0, br = 0, zz = 0, shift = rand(40, 140);
-		const breathT = rand(1.5, 2.1);
+		const pos = weighted({ curl: 3, sprawl: 1.5, loaf: 0.7 });
+		// Asleep she lies perfectly still (Marc's wish): no breathing, no
+		// turning over, no ear or tail twitches. Only the ZZZ float up.
+		const head = { eyes: "closed", ears: "up" };
+		this.setPose(pos, pos === "loaf" ? { head: head } : { breath: 0, head: head }, "sit");
+		let e = 0, zz = 0;
 		this.sleeping = true;
 		while (e < dur) {
 			const dt = yield;
-			e += dt * this.cfg.timeScale; br += dt; zz += dt;
+			e += dt * this.cfg.timeScale; zz += dt;
 			if (this.wakeRequest) break;
-			shift -= dt * this.cfg.timeScale;
-			if (shift < 0) {
-				// turn over in her sleep
-				shift = rand(40, 160);
-				yield* this.wait(rand(0.4, 0.9), "loaf", { head: { eyes: "closed" } }, "sit");
-				if (chance(0.5)) this.cat.facing *= -1;
-				pos = weighted({ curl: 3, sprawl: 2, loaf: 0.5 });
-			}
-			const breath = Math.floor(br / breathT) % 2;
-			const head = { eyes: "closed", ears: this.earT < 0 ? "twitchR" : "up" };
-			if (pos === "curl") this.setPose("curl", { breath: breath, head: head }, "sit");
-			else if (pos === "sprawl") this.setPose("sprawl", { breath: breath, head: head }, "sit");
-			else this.setPose("loaf", { head: head }, "sit");
 			if (zz > rand(2.8, 4.5)) { zz = 0; this.emote("zzz"); }
 		}
 		this.sleeping = false;
