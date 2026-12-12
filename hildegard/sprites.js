@@ -1,0 +1,461 @@
+/* Hildegard pixel sprites.
+ * Every pose is built from small pixel "parts" on a palette-indexed grid,
+ * then outlined and painted. Colors live in a palette, so the cat can be
+ * recolored from the config without touching the art.
+ * Works in the browser (window.HildegardSprites) and in Node (module.exports).
+ */
+(function (root) {
+	"use strict";
+
+	// Grid size and where the logical cat coordinates (feet on row 23) sit in it.
+	const GW = 38, GH = 30, OX = 3, OY = 4;
+	const FEET_ROW = 23 + OY; // grid row of the feet
+
+	const DEFAULT_PALETTE = {
+		K: "#202028", // black fur
+		k: "#3a3a48", // black fur highlight
+		W: "#f4f4f4", // white fur
+		w: "#c4c4ce", // white fur in shadow (far legs)
+		P: "#e9a3b3", // pink (inner ears)
+		N: "#f2a2b2", // nose
+		E: "#d9c25a", // iris
+		e: "#0b0b0e", // pupil
+		h: "#ffffff", // eye glint
+		l: "#6a6a78", // light line on black fur (closed eyes)
+		m: "#7c2c3e", // inside of the mouth
+		t: "#ff8fa6", // tongue
+		O: "#8d8d9c"  // outline, light enough to show on a black mirror
+	};
+
+	function Grid() {
+		this.p = new Array(GW * GH).fill(null);
+	}
+	Grid.prototype.set = function (lx, ly, c) {
+		const x = Math.round(lx) + OX, y = Math.round(ly) + OY;
+		if (x < 0 || y < 0 || x >= GW || y >= GH) return;
+		this.p[y * GW + x] = c;
+	};
+	Grid.prototype.get = function (lx, ly) {
+		const x = Math.round(lx) + OX, y = Math.round(ly) + OY;
+		if (x < 0 || y < 0 || x >= GW || y >= GH) return null;
+		return this.p[y * GW + x];
+	};
+	Grid.prototype.stamp = function (rows, lx, ly) {
+		for (let r = 0; r < rows.length; r++) {
+			const row = rows[r];
+			for (let c = 0; c < row.length; c++) {
+				const ch = row[c];
+				if (ch !== ".") this.set(lx + c, ly + r, ch);
+			}
+		}
+	};
+	Grid.prototype.ellipse = function (cx, cy, rx, ry, fn) {
+		for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
+			for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+				const dx = (x - cx) / rx, dy = (y - cy) / ry;
+				if (dx * dx + dy * dy <= 1.0) {
+					const c = typeof fn === "function" ? fn(x, y) : fn;
+					if (c) this.set(x, y, c);
+				}
+			}
+		}
+	};
+	// A leg: 2 px wide column from (x, top) to the foot at (x+dx, bottom).
+	Grid.prototype.leg = function (x, top, bottom, dx, c, toe) {
+		const n = Math.max(1, bottom - top);
+		for (let y = top; y <= bottom; y++) {
+			const t = (y - top) / n;
+			const xx = Math.round(x + dx * t * t);
+			this.set(xx, y, c);
+			this.set(xx + 1, y, c);
+		}
+		if (toe) this.set(Math.round(x + dx) + 2, bottom, c);
+	};
+	Grid.prototype.thickLine = function (pts, c, widthFn) {
+		for (let i = 0; i < pts.length; i++) {
+			const p = pts[i];
+			const w = widthFn ? widthFn(i, pts.length) : 2;
+			this.set(p[0], p[1], c);
+			if (w >= 2) { this.set(p[0], p[1] + 1, c); this.set(p[0] + 1, p[1], c); }
+		}
+	};
+	// Paint the outline: every empty pixel next to a filled one.
+	Grid.prototype.outline = function () {
+		const src = this.p.slice();
+		for (let y = 0; y < GH; y++) {
+			for (let x = 0; x < GW; x++) {
+				if (src[y * GW + x]) continue;
+				const n = (x > 0 && src[y * GW + x - 1]) || (x < GW - 1 && src[y * GW + x + 1]) ||
+					(y > 0 && src[(y - 1) * GW + x]) || (y < GH - 1 && src[(y + 1) * GW + x]);
+				if (n) this.p[y * GW + x] = "O";
+			}
+		}
+	};
+
+	// ---------------------------------------------------------------- parts
+
+	// Front-facing head, 12 x 11. Tuxedo face: black with a white blaze that
+	// widens over the nose, pink nose, white chin.
+	function head(g, x, y, o) {
+		o = o || {};
+		const eyes = o.eyes || "open";
+		const rows = [
+			".K........K.",
+			".KK......KK.",
+			"KKPK....KPKK",
+			"KKPKKKKKKPKK",
+			"KKKKKWWKKKKK",
+			"KEEKKWWKKEEK",
+			"KEEKWWWWKEEK",
+			"KKKWWWWWWKKK",
+			"KKWWWNNWWWKK",
+			".KWWWwwWWWK.",
+			"..WWWWWWWW.."
+		].map(function (r) { return r.split(""); });
+
+		// highlight on the crown
+		rows[3][4] = "k"; rows[3][7] = "k";
+
+		const L = [[5, 1], [5, 2], [6, 1], [6, 2]];   // left eye pixels  [row, col]
+		const R = [[5, 9], [5, 10], [6, 9], [6, 10]]; // right eye pixels
+		function eye(px, a, b, c, d) { rows[px[0][0]][px[0][1]] = a; rows[px[1][0]][px[1][1]] = b; rows[px[2][0]][px[2][1]] = c; rows[px[3][0]][px[3][1]] = d; }
+		const look = o.look || 1; // 1 = toward facing direction, -1 back, 0 up
+		if (eyes === "open") {
+			if (look === 0) { eye(L, "e", "e", "E", "E"); eye(R, "e", "e", "E", "E"); }
+			else if (look > 0) { eye(L, "E", "e", "E", "e"); eye(R, "E", "e", "E", "e"); }
+			else { eye(L, "e", "E", "e", "E"); eye(R, "e", "E", "e", "E"); }
+		} else if (eyes === "wide") {
+			eye(L, "h", "e", "e", "e"); eye(R, "h", "e", "e", "e");
+		} else if (eyes === "half") {
+			eye(L, "l", "l", "E", "e"); eye(R, "l", "l", "E", "e");
+		} else if (eyes === "closed") {
+			eye(L, "K", "K", "l", "l"); eye(R, "K", "K", "l", "l");
+		} else if (eyes === "happy") { // ^ ^
+			eye(L, "l", "l", "K", "K"); eye(R, "l", "l", "K", "K");
+		}
+
+		const mouth = o.mouth || "closed";
+		if (mouth === "yawn") {
+			rows[8] = "KKWWWNNWWWKK".split("");
+			rows[9] = ".KWWmmmmWWK.".split("");
+			rows[10] = "..WWmttmWW..".split("");
+			rows.push("...WWmmWW...".split(""));
+			rows[9][4] = "W"; rows[9][7] = "W"; // fangs
+		} else if (mouth === "tongue") {
+			rows[10] = "..WWWttWWW..".split("");
+			rows.push(".....tt.....".split(""));
+		} else if (mouth === "meow") {
+			rows[9] = ".KWWWmmWWWK.".split("");
+			rows[10] = "..WWWmmWWW..".split("");
+		}
+
+		const ears = o.ears || "up";
+		if (ears === "twitchL") { rows[0][1] = "."; rows[1][0] = "K"; rows[0][0] = "K"; }
+		if (ears === "twitchR") { rows[0][10] = "."; rows[1][11] = "K"; rows[0][11] = "K"; }
+		if (ears === "flat") {
+			rows[0] = "............".split("");
+			rows[1] = "KK........KK".split("");
+			rows[2] = "KKPK....KPKK".split("");
+		}
+		g.stamp(rows.map(function (r) { return r.join(""); }), x, y);
+	}
+
+	// Side body, 20 x 8, black back, white chest, belly and thigh.
+	const BODY = [
+		"...KKKKKKKKKKKKKK...",
+		".KKKkkkkkkkkKKKKKKK.",
+		"KKKKKKKKKKKKKKKKKKKK",
+		"KKKKKKKKKKKKKKKKKWWW",
+		"WWKKKKKKKKKKKKKKWWWW",
+		"WWWKKKKKKKKKKKKWWWWW",
+		".WWWWWWWWWWWWWWWWWW.",
+		"..WWWWWWWWWWWWWWWW.."
+	];
+
+	// --------------------------------------------------------------- tails
+
+	// A procedural tail, so it can sway, twitch and curl smoothly.
+	// base: [x, y] in logical coords. angle: radians (0 = right, PI = left,
+	// -PI/2 = up). curl: added angle per segment. sway: extra bend at the tip.
+	function tailPoints(t) {
+		const len = t.len || 11;
+		const pts = [];
+		let x = t.base[0], y = t.base[1], a = t.angle;
+		const seen = {};
+		for (let i = 0; i < len; i++) {
+			const f = i / len;
+			a += (t.curl || 0) + (t.sway || 0) * f * 0.55;
+			x += Math.cos(a);
+			y += Math.sin(a);
+			const key = Math.round(x) + "," + Math.round(y);
+			if (!seen[key]) { seen[key] = 1; pts.push([x, y]); }
+		}
+		return pts;
+	}
+	function drawTail(g, t) {
+		const pts = tailPoints(t);
+		const n = pts.length;
+		const mine = {};
+		const put = function (x, y, c) { g.set(x, y, c); mine[Math.round(x) + "," + Math.round(y)] = 1; };
+		const c = t.onTop ? "k" : "K";
+		for (let i = 0; i < n; i++) {
+			const p = pts[i];
+			put(p[0], p[1], c);
+			if (i < n - 3) { put(p[0], p[1] + 1, c); put(p[0] + 1, p[1], c); }
+		}
+		if (t.onTop) {
+			// a light seam so the tail reads on top of the black body
+			for (let i = 0; i < n; i++) {
+				const x = Math.round(pts[i][0]), y = Math.round(pts[i][1]) - 1;
+				if (!mine[x + "," + y] && g.get(x, y) === "K") g.set(x, y, "l");
+			}
+		}
+	}
+
+	// --------------------------------------------------------------- poses
+	// Each pose fn draws into g and returns the tail anchor and default shape.
+
+	function standLike(g, o) {
+		const bob = o.bob || 0;
+		const by = 10 + bob + (o.low || 0);
+		const legTop = by + 7;
+		const ph = o.legs; // [nearHind, farHind, farFront, nearFront]: {dx, lift}
+		// far legs first (shaded)
+		g.leg(9, legTop, 23 - ph[1].lift, ph[1].dx, "w", true);
+		g.leg(22, legTop, 23 - ph[2].lift, ph[2].dx, "w", true);
+		g.stamp(BODY, 5, by);
+		g.leg(6, legTop, 23 - ph[0].lift, ph[0].dx, "W", true);
+		g.leg(19, legTop, 23 - ph[3].lift, ph[3].dx, "W", true);
+		// white hind thigh patch
+		g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+		head(g, 20 + (o.headDx || 0), 1 + bob + (o.headDy || 0) + (o.low || 0), o.head);
+		return { base: [6, by + 1] };
+	}
+
+	function legsWalk(phase) {
+		function leg(p) {
+			return { dx: Math.round(2.2 * Math.cos(p)), lift: Math.max(0, Math.round(-Math.sin(p) * 1.6)) };
+		}
+		return [leg(phase + Math.PI), leg(phase), leg(phase + Math.PI), leg(phase)];
+	}
+	function legsRun(phase) {
+		function front(p) { return { dx: Math.round(3.4 * Math.cos(p)), lift: Math.max(0, Math.round(-Math.sin(p) * 2.6)) }; }
+		return [front(phase + 2.4), front(phase + 2.0), front(phase + 0.4), front(phase)];
+	}
+	const STILL = [{ dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }];
+
+	function sit(g, o) {
+		o = o || {};
+		// haunch
+		g.ellipse(11, 19, 6.5, 4.6, function (x, y) { return (y > 19 && x > 8) || (x > 14 && y > 17) ? "W" : "K"; });
+		// chest / back
+		g.ellipse(17, 14.5, 4.6, 6.6, function (x, y) { return x >= 18 || (x >= 17 && y > 15) ? "W" : "K"; });
+		g.set(14, 11, "k"); g.set(13, 13, "k");
+		// hind paw
+		g.stamp(["WWWWW", "WWWWWW"], 13, 22);
+		// far front leg, then near
+		g.leg(20, 16, 23, 0, "w", true);
+		if (o.paw) {
+			// raised paw (swat / groom): bend toward the mouth or forward
+			const p = o.paw;
+			g.leg(18, 16, 17, 0, "W", false);
+			const pts = [[19, 17], [20, 16], [21, 15], [22, 14]].concat(p === "high" ? [[23, 12], [24, 11]] : p === "lick" ? [[22, 12], [21, 11]] : [[23, 13]]);
+			pts.forEach(function (q) { g.set(q[0], q[1], "W"); g.set(q[0] + 1, q[1], "W"); g.set(q[0], q[1] + 1, "W"); });
+		} else {
+			g.leg(18, 16, 23, 0, "W", true);
+		}
+		head(g, 12 + (o.headDx || 0), 0 + (o.headDy || 0), o.head);
+		return { base: [6, 21] };
+	}
+
+	function loaf(g, o) {
+		o = o || {};
+		g.stamp(BODY, 4, 15 + (o.breath || 0));
+		// tucked white paws in front
+		g.stamp(["WWWW.WWW"], 18, 23);
+		g.set(5, 18, "W"); g.set(6, 19, "W");
+		head(g, 19, 8 + (o.headDy || 0), o.head);
+		return { base: [5, 21] };
+	}
+
+	function curl(g, o) {
+		o = o || {};
+		const b = o.breath || 0;
+		g.ellipse(14, 19.2 - b * 0.5, 11, 4.6 + b * 0.5, function (x, y) {
+			return (x > 18 && y > 20) ? "W" : (y < 16 && x > 6 && x < 16 ? "k" : "K");
+		});
+		// head resting on the paws, eyes closed
+		head(g, 17, 12.5, o.head || { eyes: "closed", ears: "up" });
+		// front paws peeking out
+		g.stamp(["WWWWWW"], 19, 23);
+		// tail wrapped around the front, drawn over the body
+		return { base: [3, 21], tail: { angle: Math.PI * 0.12, curl: -0.012, len: 17, onTop: true, fixed: true } };
+	}
+
+	function crouch(g, o) {
+		o = o || {};
+		const w = o.wiggle || 0; // butt wiggle -1..1
+		const by = 14;
+		g.leg(9 + w, by + 6, 23, 0, "w", true);
+		g.leg(22, by + 6, 23, 1, "w", true);
+		g.stamp(BODY, 5 + w, by - (w ? 1 : 0));
+		g.stamp(["KKKKKK"], 17, by + 2); // keep shoulders low
+		g.leg(6 + w, by + 6, 23, 0, "W", true);
+		g.leg(19, by + 6, 23, 2, "W", true);
+		head(g, 21, 8, o.head || { eyes: "wide", ears: "up" });
+		return { base: [6 + w, by] };
+	}
+
+	function stretch(g, o) {
+		o = o || {};
+		// play bow: front low, behind up, front legs stretched forward
+		const rows = BODY;
+		for (let c = 0; c < 20; c++) {
+			const dy = Math.round(c * 0.42) - 1; // body tilts down to the front
+			for (let r = 0; r < rows.length; r++) {
+				const ch = rows[r][c];
+				if (ch !== ".") g.set(4 + c, 8 + r + dy, ch);
+			}
+		}
+		g.leg(8, 14, 23, 0, "w", true);
+		g.leg(5, 14, 23, 0, "W", true);
+		// front legs flat on the ground, reaching forward
+		g.stamp(["WWWWWWWWWW", "WWWWWWWWWWWW"], 19, 22);
+		head(g, 22, 11, o.head || { eyes: "closed" });
+		return { base: [5, 8], tail: { angle: -Math.PI * 0.6, curl: -0.06 } };
+	}
+
+	function jump(g, o) {
+		o = o || {};
+		const up = o.phase === "up";
+		const by = 9;
+		// front legs reaching forward (horizontal, so drawn by hand)
+		const reach = function (x0, y0, c) {
+			for (let i = 0; i < 8; i++) { const yy = y0 - Math.floor(i / 3); g.set(x0 + i, yy, c); g.set(x0 + i, yy + 1, c); }
+		};
+		if (up) {
+			g.leg(9, by + 6, 21, -6, "w", false);
+			reach(22, by + 5, "w");
+		} else {
+			g.leg(9, by + 6, 20, -3, "w", false);
+			g.leg(22, by + 5, 21, 3, "w", true);
+		}
+		g.stamp(BODY, 5, by);
+		if (up) {
+			g.leg(6, by + 6, 22, -7, "W", false);
+			reach(20, by + 6, "W");
+		} else {
+			g.leg(6, by + 6, 21, -4, "W", false);
+			g.leg(19, by + 5, 22, 4, "W", true);
+		}
+		head(g, 21, up ? 0 : 2, o.head || { eyes: "wide" });
+		return { base: [6, by + 1] };
+	}
+
+	function eat(g, o) {
+		o = o || {};
+		g.leg(9, 17, 23, 0, "w", true);
+		g.leg(21, 17, 23, 0, "w", true);
+		for (let c = 0; c < 20; c++) {
+			const dy = Math.max(0, Math.round((c - 10) * 0.35));
+			for (let r = 0; r < BODY.length; r++) {
+				const ch = BODY[r][c];
+				if (ch !== ".") g.set(5 + c, 10 + r + dy, ch);
+			}
+		}
+		g.leg(6, 17, 23, 0, "W", true);
+		g.leg(19, 18, 23, 0, "W", true);
+		head(g, 22, 12 + (o.chew || 0), o.head || { eyes: "happy" });
+		return { base: [6, 11] };
+	}
+
+	const POSES = {
+		walk: function (g, o) { return standLike(g, { legs: legsWalk(o.phase || 0), head: o.head, bob: o.bob }); },
+		run: function (g, o) { return standLike(g, { legs: legsRun(o.phase || 0), head: o.head || { eyes: "wide" }, bob: Math.round(Math.sin(o.phase || 0)), headDx: 1 }); },
+		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head }); },
+		sit: sit,
+		loaf: loaf,
+		curl: curl,
+		crouch: crouch,
+		stretch: stretch,
+		jump: jump,
+		land: function (g, o) { return standLike(g, { legs: [{ dx: -1, lift: 0 }, { dx: -1, lift: 0 }, { dx: 1, lift: 0 }, { dx: 1, lift: 0 }], low: 2, head: o.head }); },
+		eat: eat
+	};
+
+	// --------------------------------------------------------------- render
+
+	function hexToRgb(h) {
+		h = h.replace("#", "");
+		if (h.length === 3) h = h.split("").map(function (c) { return c + c; }).join("");
+		const n = parseInt(h, 16);
+		return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+	}
+
+	function Painter(palette) {
+		this.setPalette(palette);
+		this.cache = new Map();
+	}
+	Painter.prototype.setPalette = function (palette) {
+		const p = Object.assign({}, DEFAULT_PALETTE, palette || {});
+		this.rgb = {};
+		for (const k in p) this.rgb[k] = hexToRgb(p[k]);
+		if (this.cache) this.cache.clear();
+	};
+	// Build the pixel grid for a pose; tail is procedural.
+	Painter.prototype.grid = function (pose, opts, tail) {
+		const g = new Grid();
+		const fn = POSES[pose] || POSES.stand;
+		// draw once in a scratch grid to learn the tail anchor, then tail first, body over it
+		const scratch = new Grid();
+		const info = fn(scratch, opts || {}) || { base: [6, 12] };
+		let t = null;
+		if (tail !== false) {
+			t = Object.assign({ base: info.base, angle: Math.PI * 1.15, curl: 0.12, len: 11 }, info.tail && info.tail.fixed ? {} : tail || {}, info.tail || {});
+			if (info.tail && info.tail.fixed && tail) t.sway = (tail.sway || 0) * 0.3;
+		}
+		if (t && !t.onTop) drawTail(g, t);
+		for (let i = 0; i < scratch.p.length; i++) if (scratch.p[i]) g.p[i] = scratch.p[i];
+		if (t && t.onTop) drawTail(g, t);
+		g.outline();
+		return g;
+	};
+	// Cache key for a pose + head options + tail shape (tail quantized so
+	// tiny changes that rasterize the same don't cause redraws).
+	Painter.prototype.key = function (pose, opts, tail) {
+		let k = pose + "|" + JSON.stringify(opts || {});
+		if (tail) k += "|" + Math.round(tail.angle / 0.07) + "," + Math.round((tail.curl || 0) / 0.012) + "," + Math.round((tail.sway || 0) / 0.09) + "," + (tail.len || 11);
+		return k;
+	};
+	Painter.prototype.get = function (pose, opts, tail, makeCanvas) {
+		const key = this.key(pose, opts, tail);
+		return { key: key, canvas: this.frame(key, pose, opts, tail, makeCanvas) };
+	};
+	// Returns an ImageData-backed canvas (1 px per art pixel). Cached by key.
+	Painter.prototype.frame = function (key, pose, opts, tail, makeCanvas) {
+		let c = this.cache.get(key);
+		if (c) return c;
+		const g = this.grid(pose, opts, tail);
+		c = makeCanvas(GW, GH);
+		const ctx = c.getContext("2d");
+		const img = ctx.createImageData(GW, GH);
+		for (let i = 0; i < g.p.length; i++) {
+			const ch = g.p[i];
+			if (!ch) continue;
+			const rgb = this.rgb[ch] || [255, 0, 255];
+			img.data[i * 4] = rgb[0]; img.data[i * 4 + 1] = rgb[1]; img.data[i * 4 + 2] = rgb[2]; img.data[i * 4 + 3] = 255;
+		}
+		ctx.putImageData(img, 0, 0);
+		if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value);
+		this.cache.set(key, c);
+		return c;
+	};
+
+	const api = {
+		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
+		DEFAULT_PALETTE: DEFAULT_PALETTE,
+		Grid: Grid, Painter: Painter, POSES: POSES
+	};
+	if (typeof module !== "undefined" && module.exports) module.exports = api;
+	else root.HildegardSprites = api;
+})(typeof window !== "undefined" ? window : this);

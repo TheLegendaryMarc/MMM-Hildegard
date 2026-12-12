@@ -1,0 +1,70 @@
+/* MagicMirror² module: MMM-Hildegard
+ * A pixel-art tuxedo cat that lives on your mirror.
+ * MIT licensed.
+ */
+/* global Module, HildegardEngine */
+Module.register("MMM-Hildegard", {
+	defaults: {
+		scale: 4,
+		fps: 60,
+		zIndex: 1000,
+		colors: {},
+		sleepiness: 1,
+		energy: 1,
+		timeScale: 1,
+		debugHour: null,
+		toyBox: true,
+		toyBoxPosition: "bottom_right",
+		autoToys: true,
+		rod: true,
+		rodLength: 150,
+		rodLinger: 5,
+		petting: true,
+		climbModules: true,
+		climbWalls: true,
+		jumpHeight: null,
+		jumpDistance: null,
+		floorOffset: 0,
+		ignoreModules: [],
+		minPlatformWidth: null,
+		showName: false,
+		name: "Hildegard",
+		debug: false
+	},
+
+	getScripts: function () {
+		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js")];
+	},
+
+	getStyles: function () {
+		return [this.file("MMM-Hildegard.css")];
+	},
+
+	start: function () {
+		this.engine = null;
+	},
+
+	// The cat lives in her own full-screen layer; the module box stays empty.
+	getDom: function () {
+		const wrapper = document.createElement("div");
+		wrapper.className = "hildegard-anchor";
+		return wrapper;
+	},
+
+	notificationReceived: function (notification, payload) {
+		if (notification === "DOM_OBJECTS_CREATED" && !this.engine) {
+			this.engine = new HildegardEngine(this.config, { selfId: this.identifier });
+			this.engine.start();
+			return;
+		}
+		if (this.engine) this.engine.notify(notification, payload);
+	},
+
+	suspend: function () {
+		if (this.engine) this.engine.setVisible(false);
+	},
+
+	resume: function () {
+		if (this.engine) this.engine.setVisible(true);
+	}
+});

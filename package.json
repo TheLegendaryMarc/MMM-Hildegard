@@ -1,0 +1,13 @@
+{
+  "name": "mmm-hildegard",
+  "version": "1.0.0",
+  "description": "MagicMirror² module: Hildegard, a pixel-art tuxedo cat that lives on your mirror, sleeps on your modules and plays with a touch fishing rod.",
+  "main": "MMM-Hildegard.js",
+  "keywords": ["MagicMirror", "magicmirror2", "cat", "pixel-art", "touchscreen"],
+  "author": "TheLegendaryMarc",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheLegendaryMarc/MMM-Hildegard.git"
+  }
+}

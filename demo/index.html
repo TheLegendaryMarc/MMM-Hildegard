@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hildegard – Demo</title>
+<link rel="stylesheet" href="../MMM-Hildegard.css">
+<style>
+	html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: "Roboto Condensed", Arial, sans-serif; overflow: hidden; touch-action: none; }
+	.module { position: absolute; color: #ddd; }
+	.module header { font-size: 15px; text-transform: uppercase; color: #999; border-bottom: 1px solid #666; padding-bottom: 5px; margin-bottom: 10px; }
+	.clock .time { font-size: 64px; font-weight: 300; }
+	.clock .date { font-size: 20px; color: #999; }
+	.weather .temp { font-size: 56px; font-weight: 300; text-align: right; }
+	.calendar div, .news div { font-size: 18px; line-height: 1.6; }
+	.compliments { font-size: 40px; font-weight: 300; text-align: center; }
+	#panel { position: fixed; left: 10px; top: 50%; transform: translateY(-50%); z-index: 5000; background: rgba(30,30,40,.85); padding: 10px 12px; border-radius: 8px; font: 13px monospace; color: #ccc; }
+	#panel label { display: block; margin: 6px 0; }
+	#panel button { margin: 2px 0; font: 12px monospace; }
+	#panel.hide > *:not(#toggle) { display: none; }
+</style>
+</head>
+<body>
+	<div class="module clock" id="module_0_clock" style="left:40px;top:40px;width:330px">
+		<div class="date">Samstag, 12. Dezember 2026</div>
+		<div class="time">21:47</div>
+	</div>
+	<div class="module calendar" id="module_1_calendar" style="left:40px;top:240px;width:380px">
+		<header>Termine</header>
+		<div>Tierarzt Hildegard – Mo 10:00</div><div>Katzenfutter kaufen – Di</div><div>Weihnachtsmarkt – Fr 18:00</div>
+	</div>
+	<div class="module weather" id="module_2_weather" style="right:40px;top:40px;width:300px">
+		<header>Wetter</header>
+		<div class="temp">3,5°</div>
+	</div>
+	<div class="module weather" id="module_3_forecast" style="right:40px;top:230px;width:340px">
+		<header>Vorhersage</header>
+		<div>So ☁ 4° / -1°</div><div>Mo ☀ 6° / 0°</div><div>Di 🌧 7° / 2°</div>
+	</div>
+	<div class="module compliments" id="module_4_compliments" style="left:50%;top:55%;transform:translateX(-50%);width:600px">
+		Miau! Schön, dass du da bist.
+	</div>
+	<div class="module news" id="module_5_news" style="left:15%;bottom:70px;width:70%">
+		<header>Nachrichten</header>
+		<div>Katze schläft 16 Stunden am Tag – Experten nicht überrascht</div>
+	</div>
+
+	<div id="panel">
+		<button id="toggle">☰ Demo</button>
+		<label>Uhrzeit <input id="hour" type="range" min="0" max="24" step="0.25"> <span id="hourv"></span></label>
+		<label>Tempo <select id="speed"><option>1</option><option>5</option><option>20</option><option>60</option></select>×</label>
+		<label><input type="checkbox" id="dbg"> Flächen zeigen</label>
+		<button data-t="HILDEGARD_SLEEP">Schlafen</button>
+		<button data-t="HILDEGARD_WAKE">Aufwecken</button>
+		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln</div>
+	</div>
+
+	<script src="../hildegard/sprites.js"></script>
+	<script src="../hildegard/engine.js"></script>
+	<script>
+		const q = new URLSearchParams(location.search);
+		const cfg = {
+			scale: Number(q.get("scale") || 4),
+			debugHour: q.has("hour") ? Number(q.get("hour")) : null,
+			timeScale: Number(q.get("speed") || 1),
+			debug: q.get("debug") === "1",
+			fps: Number(q.get("fps") || 60)
+		};
+		let engine = new HildegardEngine(cfg);
+		engine.start();
+		window.engine = engine;
+
+		const hour = document.getElementById("hour"), hourv = document.getElementById("hourv");
+		const now = new Date();
+		hour.value = cfg.debugHour != null ? cfg.debugHour : now.getHours() + now.getMinutes() / 60;
+		const showHour = () => { hourv.textContent = Number(hour.value).toFixed(2) + " h"; };
+		showHour();
+		hour.oninput = () => { engine.cfg.debugHour = Number(hour.value); showHour(); };
+		document.getElementById("speed").value = String(cfg.timeScale);
+		document.getElementById("speed").onchange = (e) => { engine.cfg.timeScale = Number(e.target.value); };
+		document.getElementById("dbg").checked = cfg.debug;
+		document.getElementById("dbg").onchange = (e) => {
+			const p = new URLSearchParams(location.search); p.set("debug", e.target.checked ? "1" : "0"); location.search = p;
+		};
+		document.querySelectorAll("#panel [data-t]").forEach((b) => { b.onclick = () => engine.notify(b.dataset.t); });
+		document.getElementById("toggle").onclick = () => document.getElementById("panel").classList.toggle("hide");
+		["pointerdown", "pointerup", "pointermove"].forEach((n) => document.getElementById("panel").addEventListener(n, (e) => e.stopPropagation()));
+		// live clock in the fake clock module
+		setInterval(() => {
+			const d = new Date();
+			document.querySelector(".clock .time").textContent = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+		}, 1000);
+	</script>
+</body>
+</html>

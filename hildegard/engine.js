@@ -1,0 +1,1615 @@
+/* Hildegard engine: world, cat brain, toys, fishing rod, rendering.
+ *
+ * Performance notes (Raspberry Pi 4): there is no full-screen canvas. The cat
+ * and every toy are small elements moved with CSS transforms, which the GPU
+ * composites. The cat's little canvas is only repainted when her pixel pose
+ * actually changes (a dozen times a second at most), and module positions are
+ * measured once a second.
+ */
+(function (root) {
+	"use strict";
+
+	const SP = root.HildegardSprites;
+	const TAU = Math.PI * 2;
+	const rand = function (a, b) { return a + Math.random() * (b - a); };
+	const chance = function (p) { return Math.random() < p; };
+	const pick = function (arr) { return arr[Math.floor(Math.random() * arr.length)]; };
+	const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+	const lerp = function (a, b, t) { return a + (b - a) * t; };
+
+	function weighted(obj) {
+		let sum = 0, k;
+		for (k in obj) sum += Math.max(0, obj[k]);
+		let r = Math.random() * sum;
+		for (k in obj) { r -= Math.max(0, obj[k]); if (r <= 0) return k; }
+		return Object.keys(obj)[0];
+	}
+	function makeCanvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+	function pixelArt(rows, pal, scale) {
+		const h = rows.length, w = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+		const c = makeCanvas(w * scale, h * scale);
+		const x = c.getContext("2d");
+		rows.forEach(function (r, y) {
+			for (let i = 0; i < r.length; i++) {
+				const ch = r[i];
+				if (ch === "." || ch === " ") continue;
+				x.fillStyle = pal[ch];
+				x.fillRect(i * scale, y * scale, scale, scale);
+			}
+		});
+		return c;
+	}
+
+	const DEFAULTS = {
+		scale: 4,                 // size of one art pixel in screen pixels
+		fps: 60,                  // frame cap; 30 halves the CPU load
+		zIndex: 1000,
+		colors: {},               // override palette entries, see README
+		sleepiness: 1,            // >1 sleeps longer, <1 shorter
+		energy: 1,                // >1 more active overall
+		timeScale: 1,             // speeds up the clock of her life (demo/testing)
+		debugHour: null,          // pretend it is this hour (0-24)
+		toyBox: true,             // touch buttons to drop toys
+		toyBoxPosition: "bottom_right",
+		autoToys: true,           // she sometimes finds toys on her own
+		rod: true,                // touch & drag anywhere = fishing rod
+		rodLength: 150,
+		rodLinger: 5,             // seconds the rod stays after you let go
+		petting: true,            // tap her to pet her
+		climbModules: true,
+		climbWalls: true,         // climb the screen edges to reach high modules
+		jumpHeight: null,         // px, default 75 * scale
+		jumpDistance: null,       // px, default 90 * scale
+		floorOffset: 0,           // px above the bottom of the screen
+		ignoreModules: [],        // module names she should never sit on
+		minPlatformWidth: null,   // px, default 30 * scale
+		showName: false,
+		name: "Hildegard",
+		debug: false
+	};
+
+	// ------------------------------------------------------------- toy art
+
+	const TOY_PAL = {
+		R: "#e2434b", r: "#ff8a8f", G: "#9a9aa8", g: "#c8c8d4", e: "#111", N: "#ff9fb2", P: "#f5b6c4",
+		O: "#f39c32", o: "#ffd08a", Y: "#ffe25a", B: "#4aa8ff", b: "#9fd4ff", V: "#b06bff", v: "#e0c0ff",
+		W: "#ffffff", K: "#222", T: "#7a5230", t: "#a87444", L: "#6a6a78", H: "#ff5c8a", h: "#ffb3c8", Z: "#cfd8ff"
+	};
+	const ART = {
+		ball: [
+			"..RRRR..",
+			".RrRRrRR",
+			"RRrRRrRR",
+			"RrRRrRRR",
+			"RRRrRRrR",
+			"RRrRRrRR",
+			".RRRrRR.",
+			"..RRRR.."
+		],
+		mouse0: [
+			".....PP....",
+			"....GGGG...",
+			"..GGGGGGGe.",
+			"LGGGgGGGGGN",
+			"L..GGGGGG..",
+			".L..K...K.."
+		],
+		mouse1: [
+			".....PP....",
+			"....GGGG...",
+			"..GGGGGGGe.",
+			"LGGGgGGGGGN",
+			".L.GGGGGG..",
+			"L....K.K..."
+		],
+		fish: [
+			"....OOOO..O",
+			"..OOooOOOOO",
+			".OeOoooOOO.",
+			"..OOooOOOOO",
+			"....OOOO..O"
+		],
+		fly0: [
+			"VV.....VV",
+			"VvV.K.VvV",
+			"VvvVKVvvV",
+			".VVVKVVV.",
+			"..VvKvV..",
+			"..VV.VV.."
+		],
+		fly1: [
+			".........",
+			".VV.K.VV.",
+			"VvvVKVvvV",
+			".VVVKVVV.",
+			"..VvKvV..",
+			"........."
+		],
+		feather: [
+			"..Y..",
+			".YBY.",
+			".BbB.",
+			"BbBbB",
+			"BbBbB",
+			".BbB.",
+			".HhH.",
+			"HhHhH",
+			".HhH.",
+			"..T.."
+		],
+		heart: [".HH.HH.", "HhHHHHH", "HHHHHHH", ".HHHHH.", "..HHH..", "...H..."],
+		zzz: ["ZZZZ", "..Z.", ".Z..", "ZZZZ"],
+		bang: ["YY", "YY", "YY", "YY", "..", "YY"],
+		what: [".ZZZ.", "Z...Z", "...Z.", "..Z..", ".....", "..Z.."],
+		note: ["..ZZZ", "..Z.Z", "..Z.Z", "ZZZ.Z", "ZZZ..", "....."]
+	};
+
+	// ============================================================= Engine
+
+	function HildegardEngine(config, opts) {
+		this.cfg = Object.assign({}, DEFAULTS, config || {});
+		this.opts = opts || {};
+		const S = this.S = Math.max(1, Math.round(this.cfg.scale));
+		this.J = {
+			up: this.cfg.jumpHeight || 75 * S,
+			x: this.cfg.jumpDistance || 90 * S
+		};
+		this.minW = this.cfg.minPlatformWidth || 30 * S;
+		this.painter = new SP.Painter(this.cfg.colors);
+		this.toys = [];
+		this.emotes = [];
+		this.surfaces = {};
+		this.t = 0;
+		this.lifeT = 0;
+		this.running = false;
+		this.visible = true;
+	}
+
+	const E = HildegardEngine.prototype;
+
+	// ------------------------------------------------------------ lifecycle
+
+	E.start = function () {
+		if (this.running) return;
+		this.running = true;
+		this.buildDom();
+		this.onResize();
+		this.refreshSurfaces();
+		this.spawnCat();
+		this.brain = this.life();
+		this.last = performance.now();
+		this.lastDraw = 0;
+		const self = this;
+		this._raf = function (ts) { self.loop(ts); };
+		requestAnimationFrame(this._raf);
+		this._resize = function () { self.onResize(); self.refreshSurfaces(); };
+		window.addEventListener("resize", this._resize);
+		this.bindInput();
+	};
+
+	E.stop = function () {
+		this.running = false;
+		window.removeEventListener("resize", this._resize);
+		this.unbindInput();
+		if (this.root && this.root.parentNode) this.root.parentNode.removeChild(this.root);
+	};
+
+	E.setVisible = function (v) {
+		this.visible = v;
+		if (this.root) this.root.style.display = v ? "" : "none";
+	};
+
+	E.notify = function (name, payload) {
+		switch (name) {
+			case "HILDEGARD_TOY": this.spawnToy((payload && payload.type) || payload || "ball"); break;
+			case "HILDEGARD_SLEEP": this.forceSleep = true; this.interrupt(this.bSleep(true), "sleep"); break;
+			case "HILDEGARD_WAKE": this.wakeRequest = true; break;
+			case "USER_PRESENCE": if (payload === true && chance(0.5)) this.wakeRequest = true; break;
+			default: break;
+		}
+		if (/^(MODULE_DOM_CREATED|DOM_OBJECTS_CREATED|CALENDAR_EVENTS|NEWS_FEED)/.test(name)) this.refreshSoon = true;
+	};
+
+	// ------------------------------------------------------------------ DOM
+
+	E.buildDom = function () {
+		const S = this.S, cfg = this.cfg;
+		const root = this.root = document.createElement("div");
+		root.className = "hildegard-layer";
+		root.style.zIndex = cfg.zIndex;
+
+		this.catEl = makeCanvas(SP.GW * S, SP.GH * S);
+		this.catEl.className = "hildegard-cat";
+		this.catCtx = this.catEl.getContext("2d");
+		this.catCtx.imageSmoothingEnabled = false;
+		this.catEl.style.transformOrigin = (SP.OX + 16) * S + "px " + (SP.FEET_ROW + 1) * S + "px";
+		root.appendChild(this.catEl);
+
+		if (cfg.showName) {
+			this.nameEl = document.createElement("div");
+			this.nameEl.className = "hildegard-name";
+			this.nameEl.textContent = cfg.name;
+			root.appendChild(this.nameEl);
+		}
+
+		// fishing rod
+		const svgNS = "http://www.w3.org/2000/svg";
+		this.rodSvg = document.createElementNS(svgNS, "svg");
+		this.rodSvg.setAttribute("class", "hildegard-rod");
+		this.rodStick = document.createElementNS(svgNS, "line");
+		this.rodStick.setAttribute("class", "hildegard-rod-stick");
+		this.rodLine = document.createElementNS(svgNS, "polyline");
+		this.rodLine.setAttribute("class", "hildegard-rod-line");
+		this.rodSvg.appendChild(this.rodStick);
+		this.rodSvg.appendChild(this.rodLine);
+		this.rodSvg.style.display = "none";
+		root.appendChild(this.rodSvg);
+		this.lureEl = pixelArt(ART.feather, TOY_PAL, S);
+		this.lureEl.className = "hildegard-sprite";
+		this.lureEl.style.display = "none";
+		root.appendChild(this.lureEl);
+
+		if (cfg.debug) {
+			this.debugEl = document.createElement("div");
+			this.debugEl.className = "hildegard-debug";
+			root.appendChild(this.debugEl);
+			this.debugInfo = document.createElement("div");
+			this.debugInfo.className = "hildegard-debug-info";
+			root.appendChild(this.debugInfo);
+		}
+
+		if (cfg.toyBox) this.buildToyBox();
+		document.body.appendChild(root);
+	};
+
+	E.buildToyBox = function () {
+		const self = this;
+		const box = this.toyBoxEl = document.createElement("div");
+		box.className = "hildegard-toybox hildegard-" + String(this.cfg.toyBoxPosition).replace("_", "-");
+		[["ball", ART.ball], ["mouse", ART.mouse0], ["laser", null], ["butterfly", ART.fly0], ["treat", ART.fish]].forEach(function (d) {
+			const b = document.createElement("button");
+			b.className = "hildegard-toy-btn";
+			b.setAttribute("aria-label", d[0]);
+			if (d[1]) b.appendChild(pixelArt(d[1], TOY_PAL, 3));
+			else { const dot = document.createElement("span"); dot.className = "hildegard-laser-icon"; b.appendChild(dot); }
+			b.addEventListener("pointerdown", function (ev) { ev.stopPropagation(); });
+			b.addEventListener("click", function (ev) {
+				ev.stopPropagation();
+				box.classList.add("awake");
+				clearTimeout(self._boxT);
+				self._boxT = setTimeout(function () { box.classList.remove("awake"); }, 4000);
+				self.spawnToy(d[0], true);
+			});
+			box.appendChild(b);
+		});
+		this.root.appendChild(box);
+	};
+
+	E.onResize = function () {
+		this.W = window.innerWidth;
+		this.H = window.innerHeight;
+		this.floorY = this.H - this.cfg.floorOffset;
+		if (this.rodSvg) {
+			this.rodSvg.setAttribute("width", this.W);
+			this.rodSvg.setAttribute("height", this.H);
+		}
+	};
+
+	// ------------------------------------------------------------- surfaces
+
+	E.moduleRects = function () {
+		const out = [];
+		const ignore = this.cfg.ignoreModules || [];
+		const selfId = this.opts.selfId;
+		const els = document.querySelectorAll(".module");
+		for (let i = 0; i < els.length; i++) {
+			const el = els[i];
+			if (selfId && el.id === selfId) continue;
+			if (el.classList.contains("MMM-Hildegard")) continue;
+			if (ignore.some(function (n) { return el.classList.contains(n); })) continue;
+			if (el.closest(".region.fullscreen")) continue;
+			if (el.classList.contains("hidden")) continue;
+			const cs = window.getComputedStyle(el);
+			if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.2) continue;
+			const r = el.getBoundingClientRect();
+			if (r.width < 4 || r.height < 4) continue;
+			if (r.width > this.W * 0.9 && r.height > this.H * 0.8) continue;
+			out.push({ id: el.id || "m" + i, left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+		}
+		return out;
+	};
+
+	E.refreshSurfaces = function () {
+		const S = this.S;
+		const rects = this.moduleRects();
+		const surfaces = { floor: { id: "floor", x1: 0, x2: this.W, y: this.floorY, floor: true, left: 0, right: this.W, top: this.floorY, bottom: this.H } };
+		const catH = 22 * S;
+		const minW = this.minW;
+		rects.forEach(function (r) {
+			if (r.top < 18 * S) return; // no room for her above it
+			let free = [[r.left, r.right]];
+			rects.forEach(function (o) {
+				if (o === r) return;
+				if (o.bottom > r.top - catH && o.top < r.top - 1 && o.right > r.left && o.left < r.right) {
+					const a = o.left - 6 * S, b = o.right + 6 * S;
+					const next = [];
+					free.forEach(function (iv) {
+						if (b <= iv[0] || a >= iv[1]) { next.push(iv); return; }
+						if (a > iv[0]) next.push([iv[0], a]);
+						if (b < iv[1]) next.push([b, iv[1]]);
+					});
+					free = next;
+				}
+			});
+			free.forEach(function (iv, k) {
+				if (iv[1] - iv[0] < minW) return;
+				const id = r.id + ":" + k;
+				surfaces[id] = { id: id, el: r.id, x1: iv[0], x2: iv[1], y: r.top, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+			});
+		});
+		this.surfaces = surfaces;
+		this.rects = rects;
+		if (this.cfg.debug) this.drawDebug();
+	};
+
+	E.drawDebug = function () {
+		const el = this.debugEl;
+		if (!el) return;
+		let html = "";
+		for (const id in this.surfaces) {
+			const s = this.surfaces[id];
+			html += "<div style=\"left:" + s.x1 + "px;top:" + (s.y - 2) + "px;width:" + (s.x2 - s.x1) + "px\"></div>";
+		}
+		el.innerHTML = html;
+	};
+
+	// The surface something at (x, y) would land on.
+	E.surfaceBelow = function (x, y, margin) {
+		margin = margin == null ? 3 * this.S : margin;
+		let best = null;
+		for (const id in this.surfaces) {
+			const s = this.surfaces[id];
+			if (x < s.x1 || x > s.x2) continue;
+			if (s.y < y - margin) continue;
+			if (!best || s.y < best.y) best = s;
+		}
+		return best || this.surfaces.floor;
+	};
+
+	E.surfRange = function (s) {
+		const m = s.floor ? 14 * this.S : 9 * this.S;
+		return [s.x1 + m, s.x2 - m];
+	};
+	E.clampToSurf = function (s, x) {
+		const r = this.surfRange(s);
+		return r[0] > r[1] ? (s.x1 + s.x2) / 2 : clamp(x, r[0], r[1]);
+	};
+
+	// ------------------------------------------------------------- the cat
+
+	E.spawnCat = function () {
+		const fl = this.surfaces.floor;
+		this.cat = {
+			x: rand(this.W * 0.2, this.W * 0.8), y: fl.y, surf: "floor", facing: chance(0.5) ? 1 : -1,
+			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, phase: 0
+		};
+		this.pose = { name: "sit", opts: {} };
+		this.tail = { angle: 3.05, curl: -0.035, len: 11, sway: 0 };
+		this.tailMood = TAIL.sit;
+		this.blinkT = rand(2, 5);
+		this.earT = rand(4, 10);
+		this.twitchT = rand(3, 8);
+		this.twitch = 0;
+	};
+
+	// tail moods: angle, curl, sway amplitude and speed
+	const TAIL = {
+		up: { angle: -1.95, curl: 0.06, amp: 0.25, freq: 0.9 },
+		relaxed: { angle: 3.75, curl: 0.1, amp: 0.3, freq: 0.6 },
+		low: { angle: 3.05, curl: 0.0, amp: 0.55, freq: 2.6 },
+		back: { angle: 3.3, curl: -0.03, amp: 0.15, freq: 3 },
+		sit: { angle: 3.05, curl: -0.035, amp: 0.25, freq: 0.5 },
+		zoom: { angle: -2.4, curl: 0.1, amp: 0.2, freq: 3 },
+		puff: { angle: -1.7, curl: 0.0, amp: 0.05, freq: 1 }
+	};
+
+	E.setPose = function (name, opts, tailMood) {
+		this.pose = { name: name, opts: opts || {} };
+		if (tailMood) this.tailMood = TAIL[tailMood] || tailMood;
+	};
+
+	E.activity = function () {
+		let h;
+		if (this.cfg.debugHour != null && this.cfg.debugHour !== "") h = Number(this.cfg.debugHour);
+		else { const d = new Date(); h = d.getHours() + d.getMinutes() / 60; }
+		this.hour = h;
+		const g = function (mu, s) { let d = Math.abs(h - mu); d = Math.min(d, 24 - d); return Math.exp(-0.5 * (d / s) * (d / s)); };
+		// crepuscular: peaks at dawn and dusk, sleepy midday, a little 3 am madness
+		let a = 0.14 + 0.72 * g(6.5, 1.5) + 0.82 * g(19.5, 1.9) + 0.12 * g(12.5, 3) + 0.32 * g(3.2, 0.45);
+		a *= this.cfg.energy;
+		return clamp(a, 0.05, 1);
+	};
+
+	// --------------------------------------------------------------- loop
+
+	E.loop = function (ts) {
+		if (!this.running) return;
+		requestAnimationFrame(this._raf);
+		const minDt = 1000 / this.cfg.fps - 2;
+		if (ts - this.lastDraw < minDt) return;
+		this.lastDraw = ts;
+		let dt = (ts - this.last) / 1000;
+		this.last = ts;
+		if (document.hidden || !this.visible) return;
+		dt = Math.min(dt, 0.05);
+		this.update(dt);
+		this.render();
+	};
+
+	E.update = function (dt) {
+		this.t += dt;
+		const ldt = dt * this.cfg.timeScale;
+		this.lifeT += ldt;
+
+		this._sinceRefresh = (this._sinceRefresh || 0) + dt;
+		if (this._sinceRefresh > 1 || this.refreshSoon) {
+			this._sinceRefresh = 0; this.refreshSoon = false;
+			this.refreshSurfaces();
+			this.checkFooting();
+		}
+
+		this.updateRod(dt);
+		this.updateToys(dt);
+		this.updateEmotes(dt);
+
+		// interrupts happen only with four paws on the ground
+		if (this.pending && this.cat.mode === "ground") {
+			this.brain = this.pending;
+			this.pending = null;
+			this.sleeping = false;
+			this.cat.sx = this.cat.sy = 1;
+			this.cat.rot = 0;
+		}
+		// stay on top of modules that move
+		if (this.cat.mode === "ground") {
+			const s = this.surfaces[this.cat.surf];
+			if (s) this.cat.y = s.y;
+		}
+		this.brainDt = dt;
+		const r = this.brain.next(dt);
+		if (r.done) this.brain = this.life();
+
+		this.updateFace(dt);
+		this.updateTail(dt);
+		// relax squash and tilt
+		const c = this.cat;
+		c.sx = lerp(c.sx, 1, Math.min(1, dt * 10));
+		c.sy = lerp(c.sy, 1, Math.min(1, dt * 10));
+		if (c.mode !== "air") c.tilt = lerp(c.tilt, 0, Math.min(1, dt * 12));
+		if (this.debugInfo) this.debugInfo.textContent = (this.hour || 0).toFixed(1) + "h  activity " + this.activity().toFixed(2) + "  " + (this.doing || "");
+	};
+
+	E.interrupt = function (gen, label) {
+		this.pending = gen;
+		if (label) this.doing = label;
+		this.wakeRequest = false;
+	};
+
+	// Her current surface vanished or moved away: fall.
+	E.checkFooting = function () {
+		const c = this.cat;
+		if (c.mode !== "ground") return;
+		let s = this.surfaces[c.surf];
+		if (!s) {
+			// same module, other free stretch?
+			const el = String(c.surf).split(":")[0];
+			for (const id in this.surfaces) {
+				const o = this.surfaces[id];
+				if (o.el === el && c.x >= o.x1 && c.x <= o.x2) { s = o; c.surf = id; }
+			}
+		}
+		if (!s || c.x < s.x1 - 6 * this.S || c.x > s.x2 + 6 * this.S) {
+			// the ground is gone: fall right away, whatever she was doing
+			this.pending = null;
+			this.sleeping = false;
+			this.brain = this.fallThen();
+		}
+	};
+
+	E.updateFace = function (dt) {
+		this.blinkT -= dt;
+		if (this.blinkT < -0.14) this.blinkT = rand(2.5, 6);
+		this.earT -= dt;
+		if (this.earT < -0.18) this.earT = rand(3, 12);
+		this.twitchT -= dt;
+		if (this.twitchT < 0) { this.twitchT = rand(2, 9); this.twitch = 1; }
+		this.twitch = Math.max(0, this.twitch - dt * 2.2);
+	};
+
+	E.updateTail = function (dt) {
+		const m = this.tailMood || TAIL.sit;
+		const k = Math.min(1, dt * 5);
+		this.tail.angle = lerp(this.tail.angle, m.angle, k);
+		this.tail.curl = lerp(this.tail.curl, m.curl, k);
+		const flick = Math.sin(this.twitch * Math.PI * 3) * this.twitch * 1.2;
+		this.tail.sway = m.amp * Math.sin(this.t * m.freq * TAU) + flick;
+	};
+
+	// ------------------------------------------------------------- render
+
+	E.headOpts = function (h) {
+		h = Object.assign({ eyes: "open" }, h || {});
+		if (this.blinkT < 0 && (h.eyes === "open" || h.eyes === "wide")) h.eyes = "closed";
+		if (this.earT < 0 && !h.ears) h.ears = (this.earT > -0.09) ? "twitchL" : "twitchR";
+		return h;
+	};
+
+	E.render = function () {
+		const S = this.S, c = this.cat;
+		const opts = Object.assign({}, this.pose.opts);
+		if (opts.head !== false) opts.head = this.headOpts(opts.head);
+		if (this.pose.name === "walk" || this.pose.name === "run") {
+			const n = this.pose.name === "walk" ? 8 : 6;
+			opts.phase = Math.round(((c.phase % TAU) + TAU) % TAU / (TAU / n)) % n * (TAU / n);
+		}
+		const tail = this.pose.opts.noTail ? false : this.tail;
+		const f = this.painter.get(this.pose.name, opts, tail, makeCanvas);
+		if (f.key !== this.drawnKey) {
+			this.drawnKey = f.key;
+			this.catCtx.clearRect(0, 0, this.catEl.width, this.catEl.height);
+			this.catCtx.drawImage(f.canvas, 0, 0, this.catEl.width, this.catEl.height);
+		}
+		const px = Math.round(c.x - (SP.OX + 16) * S);
+		const py = Math.round(c.y - (SP.FEET_ROW + 1) * S);
+		const rot = c.rot + c.tilt;
+		this.catEl.style.transform = "translate3d(" + px + "px," + py + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (c.facing * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
+		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x) + "px," + Math.round(c.y + 2 * S) + "px,0) translateX(-50%)";
+		this.renderToys();
+		this.renderRod();
+	};
+
+	// ============================================================ the brain
+	// Behaviors are generators: each `yield` waits one frame and returns dt.
+
+	E.life = function* () {
+		while (true) {
+			const a = this.activity();
+			const toy = this.interestingToy();
+			const w = {
+				sleep: Math.pow(1 - a, 1.6) * 7 * this.cfg.sleepiness,
+				nap: (1 - a) * 1.6,
+				sit: 2.2,
+				groom: 1.8,
+				wander: 0.6 + 3 * a,
+				explore: 0.6 + 2.6 * a,
+				zoomies: 3.2 * a * a * a,
+				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
+				play: toy ? 3 + 9 * a : 0
+			};
+			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
+			this.wakeRequest = false;
+			const choice = weighted(w);
+			this.doing = choice;
+			if (choice === "sleep") yield* this.bSleep();
+			else if (choice === "nap") yield* this.bNap();
+			else if (choice === "sit") yield* this.bSit();
+			else if (choice === "groom") yield* this.bGroom();
+			else if (choice === "wander") yield* this.bWander();
+			else if (choice === "explore") yield* this.bExplore();
+			else if (choice === "zoomies") yield* this.bZoomies();
+			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
+			else if (choice === "play") yield* this.bPlay(toy);
+			yield;
+		}
+	};
+
+	// ---------------------------------------------------------- basic moves
+
+	E.wait = function* (sec, pose, opts, tail) {
+		if (pose) this.setPose(pose, opts, tail);
+		let e = 0;
+		do {
+			e += (yield) * this.cfg.timeScale;
+			if (this.wakeRequest && pose !== "curl") return false;
+		} while (e < sec);
+		return true;
+	};
+
+	E.surf = function () { return this.surfaces[this.cat.surf] || this.surfaces.floor; };
+
+	// Walk or run along the current surface.
+	E.walkTo = function* (x, speed, abort, pose) {
+		const c = this.cat, S = this.S;
+		speed = speed || 15 * S;
+		const run = speed > 32 * S;
+		let stuck = 0;
+		while (true) {
+			const s = this.surf();
+			const tx = this.clampToSurf(s, x);
+			const dx = tx - c.x;
+			if (Math.abs(dx) < 1.5) break;
+			if (abort && abort()) return false;
+			const dt = yield;
+			c.facing = dx > 0 ? 1 : -1;
+			const step = Math.min(Math.abs(dx), speed * dt);
+			c.x += c.facing * step;
+			c.y = s.y;
+			c.phase += step / ((run ? 26 : 17) * S) * TAU;
+			this.setPose(run ? "run" : (pose || "walk"), { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
+			if ((stuck += dt) > 30) return false;
+		}
+		return true;
+	};
+
+	E.turn = function* (dir) {
+		if (this.cat.facing === dir) return;
+		this.setPose("stand", {}, "up");
+		yield* this.wait(0.12);
+		this.cat.facing = dir;
+		yield* this.wait(0.12);
+	};
+
+	// Parabolic jump to (x, surface top). Surface y is re-read every frame.
+	E.jumpArc = function* (toSurf, x2, opts) {
+		opts = opts || {};
+		const c = this.cat, S = this.S;
+		const x0 = c.x, y0 = c.y;
+		if (!opts.noCrouch) {
+			c.facing = x2 >= x0 ? 1 : -1;
+			this.setPose("crouch", { head: { eyes: "wide" } }, "back");
+			c.sy = 0.9; c.sx = 1.06;
+			let e = 0; while (e < (opts.crouch || 0.22)) e += yield;
+		}
+		c.mode = "air";
+		c.rot = 0;
+		const target = function (self) { const s = self.surfaces[toSurf]; return s ? s.y : (opts.y2 != null ? opts.y2 : self.floorY); };
+		let y2 = target(this);
+		const dist = Math.hypot(x2 - x0, y2 - y0);
+		const T = opts.T || clamp(0.32 + dist / (380 * S / 4 * 3.2), 0.34, 0.95);
+		const apex = Math.min(y0, y2) - (opts.apex != null ? opts.apex : (8 * S + Math.abs(x2 - x0) * 0.12));
+		let e = 0, prevX = x0, prevY = y0;
+		c.sy = 1.08; c.sx = 0.94;
+		while (e < T) {
+			const dt = yield;
+			e += dt;
+			const t = Math.min(1, e / T);
+			y2 = target(this);
+			const cy = 2 * apex - (y0 + y2) / 2;
+			c.x = lerp(x0, x2, t);
+			c.y = (1 - t) * (1 - t) * y0 + 2 * t * (1 - t) * cy + t * t * y2;
+			if (Math.abs(x2 - x0) > 1) c.facing = x2 > x0 ? 1 : -1;
+			const vx = (c.x - prevX) * c.facing, vy = c.y - prevY;
+			prevX = c.x; prevY = c.y;
+			c.tilt = clamp(Math.atan2(vy, Math.max(1, Math.abs(vx) + 0.5)) * 57.3 * 0.5, -28, 28) * c.facing;
+			if (opts.onFlight) opts.onFlight(t);
+			this.setPose("jump", { phase: t < 0.5 ? "up" : "down", head: opts.head || { eyes: "wide" } }, "back");
+		}
+		c.mode = "ground";
+		c.tilt = 0;
+		if (this.surfaces[toSurf]) { c.surf = toSurf; c.y = this.surfaces[toSurf].y; }
+		else { c.surf = "floor"; c.y = this.floorY; this.checkFooting(); }
+		// land: squash
+		c.sx = 1.12; c.sy = 0.86;
+		this.setPose("land", {}, "up");
+		e = 0; while (e < (opts.landT || 0.14)) e += yield;
+		return true;
+	};
+
+	E.fallThen = function* () {
+		const c = this.cat;
+		c.mode = "fall";
+		let vy = 0;
+		c.rot = 0;
+		while (true) {
+			const dt = yield;
+			vy += 2600 * dt;
+			const ny = c.y + vy * dt;
+			const s = this.surfaceBelow(c.x, c.y, 0);
+			this.setPose("jump", { phase: "down", head: { eyes: "wide" } }, "puff");
+			if (s && ny >= s.y) { c.y = s.y; c.surf = s.id; break; }
+			c.y = ny;
+		}
+		c.mode = "ground";
+		c.sx = 1.15; c.sy = 0.82;
+		this.setPose("land", {}, "up");
+		yield* this.wait(0.2);
+		this.emote("bang");
+		yield* this.wait(0.5, "sit", { head: { eyes: "wide" } }, "puff");
+	};
+
+	// Climb a vertical wall (screen edge or module side).
+	// side: +1 wall to her right, -1 wall to her left.
+	E.climb = function* (wallX, side, toY) {
+		const c = this.cat, S = this.S;
+		// hop onto the wall
+		const startY = c.y - 3 * S;
+		c.facing = side;
+		this.setPose("crouch", { head: { eyes: "wide" } }, "back");
+		let e = 0; while (e < 0.2) e += yield;
+		c.mode = "climb";
+		const x0 = c.x, y0 = c.y;
+		e = 0;
+		while (e < 0.22) {
+			const dt = yield; e += dt;
+			const t = Math.min(1, e / 0.22);
+			c.x = lerp(x0, wallX, t);
+			c.y = lerp(y0, startY, t) - Math.sin(t * Math.PI) * 6 * S;
+			c.rot = -90 * side * t;
+			this.setPose("jump", { phase: "up", head: { eyes: "wide" } }, "back");
+		}
+		// scramble up
+		c.rot = -90 * side;
+		const speed = 30 * S;
+		while (c.y > toY) {
+			const dt = yield;
+			const step = Math.min(c.y - toY, speed * dt);
+			c.y -= step;
+			c.phase += step / (13 * S) * TAU;
+			this.setPose("run", { head: { eyes: "wide" } }, "back");
+		}
+		return true;
+	};
+
+	// From the wall, pull up / hop onto a surface.
+	E.hopFromWall = function* (toSurf, x2) {
+		const c = this.cat;
+		c.rot = 0;
+		yield* this.jumpArc(toSurf, x2, { noCrouch: true, T: 0.3, apex: 4 * this.S });
+	};
+
+	// ------------------------------------------------------------ planning
+
+	// All moves from surface s to surface t that she can make.
+	E.edges = function (s) {
+		const S = this.S, J = this.J, out = [];
+		for (const id in this.surfaces) {
+			const t = this.surfaces[id];
+			if (t === s) continue;
+			const tr = this.surfRange(t);
+			if (tr[0] > tr[1]) continue;
+			const gap = Math.max(0, t.x1 - s.x2, s.x1 - t.x2);
+			const dy = s.y - t.y; // > 0: t is higher
+			if (dy <= 2 * S) {
+				// down (or level): jump off an edge of s
+				if (gap <= J.x) out.push({ type: "jump", to: id, cost: 60 + gap + Math.abs(dy) * 0.3 });
+				continue;
+			}
+			// up
+			if (dy <= J.up && gap <= J.x) {
+				const sr = this.surfRange(s);
+				const canSide = gap > 0 || sr[0] < t.left - 8 * S || sr[1] > t.right + 8 * S;
+				if (canSide) out.push({ type: "jump", to: id, cost: 90 + dy + gap });
+			}
+			if (this.cfg.climbModules && !t.floor && t.bottom >= s.y - J.up && t.top < s.y) {
+				const sr = this.surfRange(s);
+				[[t.left, 1], [t.right, -1]].forEach(function (sd) {
+					const stand = sd[0] - sd[1] * 12 * S;
+					const landX = sd[0] + sd[1] * 12 * S;
+					if (stand >= sr[0] && stand <= sr[1] && landX >= t.x1 && landX <= t.x2) {
+						out.push({ type: "climb", to: id, wallX: sd[0], side: sd[1], stand: stand, landX: landX, cost: 150 + dy * 1.2 });
+					}
+				});
+			}
+			if (this.cfg.climbWalls && s.floor && !t.floor) {
+				if (t.x1 <= J.x) out.push({ type: "wall", to: id, wallX: 0, side: -1, cost: 260 + dy * 1.4 + t.x1 });
+				if (t.x2 >= this.W - J.x) out.push({ type: "wall", to: id, wallX: this.W, side: 1, cost: 260 + dy * 1.4 + (this.W - t.x2) });
+			}
+		}
+		return out;
+	};
+
+	// Dijkstra over surfaces; returns a list of edges or null.
+	E.plan = function (fromId, toId) {
+		if (fromId === toId) return [];
+		const dist = {}, prev = {}, done = {};
+		for (const id in this.surfaces) dist[id] = Infinity;
+		if (!(fromId in dist) || !(toId in dist)) return null;
+		dist[fromId] = 0;
+		while (true) {
+			let u = null;
+			for (const id in dist) if (!done[id] && dist[id] < Infinity && (u === null || dist[id] < dist[u])) u = id;
+			if (u === null) return null;
+			if (u === toId) break;
+			done[u] = true;
+			const es = this.edges(this.surfaces[u]);
+			for (let i = 0; i < es.length; i++) {
+				const e = es[i];
+				const nd = dist[u] + e.cost;
+				if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = { from: u, edge: e }; }
+			}
+		}
+		const path = [];
+		let v = toId;
+		while (v !== fromId) { path.unshift(prev[v].edge); v = prev[v].from; }
+		return path;
+	};
+
+	E.reachable = function (toId) { return this.plan(this.cat.surf, toId) !== null; };
+
+	// Go to x on surface toId. Returns false if it could not get there.
+	E.goTo = function* (toId, x, speed, abort) {
+		const S = this.S;
+		let path = this.plan(this.cat.surf, toId);
+		if (!path) return false;
+		for (let i = 0; i < path.length; i++) {
+			const e = path[i];
+			const s = this.surf();
+			const t = this.surfaces[e.to];
+			if (!t) return false;
+			if (abort && abort()) return false;
+			if (e.type === "jump") {
+				const lp = this.launchPoints(s, t, i === path.length - 1 ? x : (t.x1 + t.x2) / 2);
+				if (!lp) return false;
+				if (!(yield* this.walkTo(lp[0], speed, abort))) return false;
+				yield* this.turn(lp[1] > this.cat.x ? 1 : -1);
+				yield* this.jumpArc(e.to, lp[1]);
+			} else if (e.type === "climb") {
+				if (!(yield* this.walkTo(e.stand, speed, abort))) return false;
+				yield* this.climb(e.wallX, e.side, t.y + 1 * S);
+				yield* this.hopFromWall(e.to, e.landX);
+			} else if (e.type === "wall") {
+				const stand = e.side < 0 ? 16 * S : this.W - 16 * S;
+				if (!(yield* this.walkTo(stand, speed, abort))) return false;
+				yield* this.climb(e.wallX, e.side, t.y - 7 * S);
+				const lx = e.side < 0 ? Math.max(t.x1 + 10 * S, Math.min(t.x2 - 10 * S, t.x1 + 14 * S)) : Math.min(t.x2 - 10 * S, Math.max(t.x1 + 10 * S, t.x2 - 14 * S));
+				yield* this.hopFromWall(e.to, lx);
+			}
+			if (this.cat.surf !== e.to) return false;
+		}
+		return yield* this.walkTo(x, speed, abort);
+	};
+
+	// Where to take off on s and land on t, heading for x on t.
+	E.launchPoints = function (s, t, x) {
+		const S = this.S;
+		const sr = this.surfRange(s), tr = this.surfRange(t);
+		const cx = this.cat.x;
+		if (t.y > s.y + 2 * S || Math.abs(t.y - s.y) <= 2 * S) {
+			// down or level
+			const overlap = t.x1 < s.x2 && t.x2 > s.x1;
+			if (!overlap || s.floor) {
+				const lx = clamp(x, tr[0], tr[1]);
+				let sx = clamp(lx, sr[0], sr[1]);
+				if (lx > s.x2) sx = sr[1]; else if (lx < s.x1) sx = sr[0];
+				return [sx, lx];
+			}
+			// jump off the edge closer to where we want to go
+			const goRight = x > cx ? (x > (s.x1 + s.x2) / 2 || cx > (s.x1 + s.x2) / 2) : false;
+			const edges = [[sr[1], s.x2 + 14 * S], [sr[0], s.x1 - 14 * S]];
+			const order = goRight ? edges : [edges[1], edges[0]];
+			for (let i = 0; i < 2; i++) {
+				const lx = order[i][1];
+				if (lx >= tr[0] && lx <= tr[1]) return [order[i][0], lx];
+			}
+			return null;
+		}
+		// up: take off beside t, never from under it
+		const candidates = [];
+		if (t.x1 > s.x1) candidates.push([clamp(t.left - 14 * S, sr[0], sr[1]), clamp(t.x1 + 12 * S, tr[0], tr[1])]);
+		if (t.x2 < s.x2) candidates.push([clamp(t.right + 14 * S, sr[0], sr[1]), clamp(t.x2 - 12 * S, tr[0], tr[1])]);
+		const ok = candidates.filter(function (p) { return p[0] < t.left - 2 * S || p[0] > t.right + 2 * S; });
+		if (!ok.length) return null;
+		ok.sort(function (a, b) { return Math.abs(a[0] - cx) - Math.abs(b[0] - cx); });
+		return ok[0];
+	};
+
+	E.randomSpot = function (preferHigh) {
+		const ids = Object.keys(this.surfaces).filter(function (id) { return id !== "floor"; });
+		let id = "floor";
+		if (ids.length && chance(preferHigh)) {
+			const reach = ids.filter(this.reachable.bind(this));
+			if (reach.length) id = pick(reach);
+		}
+		const s = this.surfaces[id], r = this.surfRange(s);
+		return { surf: id, x: rand(r[0], Math.max(r[0], r[1])) };
+	};
+
+	// ------------------------------------------------------------ behaviors
+
+	E.bSit = function* () {
+		const dur = rand(4, 12);
+		this.setPose("sit", { head: { look: 1 } }, "sit");
+		let e = 0, lookT = rand(1, 3);
+		while (e < dur) {
+			const dt = yield; e += dt * this.cfg.timeScale;
+			if (this.wakeRequest) break;
+			lookT -= dt;
+			if (lookT < 0) {
+				lookT = rand(1, 3.5);
+				const r = Math.random();
+				if (r < 0.2) this.cat.facing *= -1;
+				const look = r < 0.45 ? 0 : r < 0.7 ? -1 : 1;
+				this.setPose("sit", { head: { look: look } }, "sit");
+			}
+		}
+		if (chance(0.25)) yield* this.yawn();
+	};
+
+	E.yawn = function* () {
+		yield* this.wait(0.15, "sit", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(1.1, "sit", { headDy: -1, head: { eyes: "closed", mouth: "yawn", ears: "flat" } }, "sit");
+		yield* this.wait(0.3, "sit", { head: { eyes: "half" } }, "sit");
+	};
+
+	E.stretch = function* () {
+		yield* this.wait(0.3, "stand", {}, "up");
+		this.cat.sx = 1.06;
+		yield* this.wait(1.5, "stretch", { head: { eyes: "closed", mouth: chance(0.5) ? "yawn" : "closed" } }, "up");
+		yield* this.wait(0.3, "stand", {}, "up");
+	};
+
+	E.bGroom = function* () {
+		this.setPose("sit", {}, "sit");
+		yield* this.wait(0.4);
+		const rounds = Math.floor(rand(2, 5));
+		for (let r = 0; r < rounds; r++) {
+			// lick the paw a few times
+			const licks = Math.floor(rand(3, 7));
+			for (let i = 0; i < licks; i++) {
+				if (this.wakeRequest) return;
+				yield* this.wait(0.22, "sit", { paw: "lick", headDy: 1, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+				yield* this.wait(0.2, "sit", { paw: "lick", headDy: 1, head: { eyes: "closed" } }, "sit");
+			}
+			// wipe the face
+			for (let i = 0; i < 3; i++) {
+				yield* this.wait(0.25, "sit", { paw: "high", headDy: 1, head: { eyes: "closed", ears: "twitchR" } }, "sit");
+				yield* this.wait(0.25, "sit", { paw: "lick", headDy: 2, head: { eyes: "closed" } }, "sit");
+			}
+			yield* this.wait(rand(0.4, 1.2), "sit", { head: { eyes: "half" } }, "sit");
+			if (chance(0.3)) this.cat.facing *= -1;
+		}
+		yield* this.wait(rand(0.5, 1.5), "sit", { head: { eyes: "open" } }, "sit");
+	};
+
+	E.bNap = function* () {
+		yield* this.wait(0.3, "sit", {}, "sit");
+		const dur = rand(10, 40) * this.cfg.sleepiness;
+		let e = 0, br = 0;
+		while (e < dur && !this.wakeRequest) {
+			const dt = yield; e += dt * this.cfg.timeScale; br += dt;
+			const eyes = (e % 9) < 6 ? "closed" : "half";
+			this.setPose("loaf", { head: { eyes: eyes } }, "sit");
+		}
+		this.wakeRequest = false;
+		yield* this.wait(0.6, "loaf", { head: { eyes: "half" } }, "sit");
+	};
+
+	E.bSleep = function* (here) {
+		const a = this.activity();
+		if (!here) {
+			const spot = this.randomSpot(0.7);
+			yield* this.goTo(spot.surf, spot.x, 13 * this.S);
+		}
+		// ritual: sit, yawn, circle, lie down
+		yield* this.wait(0.5, "sit", { head: { eyes: "half" } }, "sit");
+		if (chance(0.6)) yield* this.yawn();
+		for (let i = 0; i < 2; i++) {
+			yield* this.turn(-this.cat.facing);
+			yield* this.wait(0.25, "stand", { head: { eyes: "half" } }, "up");
+		}
+		yield* this.wait(1.2, "loaf", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(0.6, "loaf", { head: { eyes: "closed" } }, "sit");
+
+		const minutes = lerp(14, 2, a) * rand(0.5, 1.4) * this.cfg.sleepiness;
+		const dur = minutes * 60;
+		let e = 0, br = 0, zz = 0;
+		this.sleeping = true;
+		while (e < dur) {
+			const dt = yield;
+			e += dt * this.cfg.timeScale; br += dt; zz += dt;
+			if (this.wakeRequest) break;
+			this.setPose("curl", { breath: Math.floor(br / 1.7) % 2, head: { eyes: "closed", ears: this.earT < 0 ? "twitchR" : "up" } }, "sit");
+			if (zz > 3.2) { zz = 0; this.emote("zzz"); }
+		}
+		this.sleeping = false;
+		this.wakeRequest = false;
+		// waking up slowly
+		yield* this.wait(1.2, "loaf", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(0.4, "loaf", { head: { eyes: "open" } }, "sit");
+		if (chance(0.8)) yield* this.stretch();
+		yield* this.yawn();
+		if (chance(0.5)) yield* this.bGroom();
+	};
+
+	E.bWander = function* () {
+		const n = Math.floor(rand(1, 4));
+		for (let i = 0; i < n; i++) {
+			const s = this.surf(), r = this.surfRange(s);
+			const x = clamp(this.cat.x + rand(-1, 1) * this.W * 0.4, r[0], r[1]);
+			if (!(yield* this.walkTo(x, rand(12, 17) * this.S))) break;
+			if (chance(0.5)) yield* this.wait(rand(0.8, 2.5), "stand", { head: { look: chance(0.3) ? 0 : 1 } }, "up");
+			else if (chance(0.4)) yield* this.wait(rand(1.5, 4), "sit", {}, "sit");
+		}
+		if (this.surf().floor === false && chance(0.3)) {
+			// hop down again sometimes
+			yield* this.goTo("floor", rand(this.W * 0.2, this.W * 0.8), 15 * this.S);
+		}
+	};
+
+	E.bExplore = function* () {
+		const spot = this.randomSpot(0.9);
+		const ok = yield* this.goTo(spot.surf, spot.x, rand(14, 20) * this.S);
+		if (!ok) { yield* this.wait(1, "sit", { head: { look: 0 } }, "sit"); return; }
+		// look around from up there
+		yield* this.wait(rand(1, 2), "stand", { head: { look: 1 } }, "up");
+		if (chance(0.5)) { yield* this.wait(rand(3, 8), "sit", { head: { look: 0 } }, "sit"); }
+		else yield* this.bNap();
+	};
+
+	E.bZoomies = function* () {
+		const end = this.t + rand(6, 13);
+		this.emote("bang");
+		while (this.t < end) {
+			const spot = chance(0.6) ? { surf: this.cat.surf, x: rand(0, this.W) } : this.randomSpot(0.6);
+			const ok = yield* this.goTo(spot.surf, spot.x, rand(55, 75) * this.S);
+			if (!ok) yield* this.walkTo(rand(0, this.W), 60 * this.S);
+			yield;
+			if (chance(0.25)) { this.cat.facing *= -1; yield* this.wait(0.25, "crouch", { wiggle: 1, head: { eyes: "wide", ears: "flat" } }, "zoom"); }
+		}
+		yield* this.wait(rand(1, 2), "sit", { head: { eyes: "wide" } }, "puff");
+		if (chance(0.6)) yield* this.bGroom();
+	};
+
+	E.bPetted = function* () {
+		this.emote("heart");
+		yield* this.wait(0.15, "sit", { head: { eyes: "happy" } }, "up");
+		for (let i = 0; i < 4; i++) {
+			if (i % 2 === 0) this.emote(i === 0 ? "note" : "heart");
+			yield* this.wait(0.6, "sit", { head: { eyes: "happy", ears: i % 2 ? "twitchL" : "up" } }, "up");
+		}
+		if (chance(0.5)) yield* this.wait(1.2, "sit", { head: { eyes: "half" } }, "sit");
+	};
+
+	// -------------------------------------------------------------- hunting
+
+	E.interestingToy = function () {
+		let best = null, bd = Infinity;
+		for (let i = 0; i < this.toys.length; i++) {
+			const t = this.toys[i];
+			if (t.dead || t.boring > 0) continue;
+			const d = Math.hypot(t.x - this.cat.x, t.y - this.cat.y);
+			if (d < bd) { bd = d; best = t; }
+		}
+		return best;
+	};
+
+	E.bPlay = function* (toy) {
+		this.emote("bang");
+		yield* this.wait(0.35, "crouch", { head: { eyes: "wide" } }, "low");
+		yield* this.hunt(toy);
+		if (chance(0.4)) yield* this.bGroom();
+	};
+
+	// Chase a target {x, y, dead, kind}. Generic for every toy and the rod.
+	E.hunt = function* (target) {
+		const S = this.S, c = this.cat, J = this.J;
+		let giveUp = 0;
+		const until = this.t + (target.kind === "lure" ? 9999 : rand(25, 60));
+		while (!target.dead && this.t < until) {
+			yield; // every round costs at least one frame
+			const s = this.surf();
+			const ts = this.surfaceBelow(target.x, target.y, 4 * S);
+			const above = s.y - target.y; // how high the target is above her feet
+			if (ts.id !== s.id) {
+				// target is somewhere else: go there if possible
+				if (this.reachable(ts.id)) {
+					const tsId = ts.id;
+					const self = this;
+					yield* this.goTo(tsId, target.x, 48 * S, function () { return target.dead || self.surfaceBelow(target.x, target.y, 4 * S).id !== tsId; });
+					giveUp = 0;
+				} else {
+					// can't get there: watch it, tail twitching
+					c.facing = target.x > c.x ? 1 : -1;
+					this.setPose("sit", { head: { eyes: "wide", look: target.y < c.y - 30 * S ? 0 : 1 } }, "low");
+					giveUp += yield;
+					if (giveUp > 8 && target.kind !== "lure") return;
+				}
+				continue;
+			}
+			const dx = target.x - c.x;
+			const adx = Math.abs(dx);
+			if (above > 26 * S) {
+				// flying or dangling: get under it and leap
+				if (adx > 10 * S) {
+					yield* this.walkTo(target.x - Math.sign(dx) * 6 * S, 52 * S, function () { return target.dead || Math.abs(target.x - c.x) < 8 * S; });
+					if (adx > 10 * S) { const t0 = this.t; while (this.t - t0 < 0.05) yield; }
+					continue;
+				}
+				if (above > J.up * 1.05) {
+					c.facing = dx >= 0 ? 1 : -1;
+					this.setPose("sit", { head: { eyes: "wide", look: 0 } }, "low");
+					yield* this.wait(0.15);
+					continue;
+				}
+				yield* this.wait(rand(0.15, 0.5), "crouch", { wiggle: 1, head: { eyes: "wide" } }, "low");
+				yield* this.leap(target, above);
+				continue;
+			}
+			if (adx > 34 * S) {
+				const self = this;
+				yield* this.walkTo(target.x, adx > 90 * S ? 50 * S : 34 * S, function () { return target.dead || Math.abs(target.x - c.x) < 30 * S || self.surfaceBelow(target.x, target.y, 4 * S).id !== s.id; });
+				continue;
+			}
+			if (adx > 12 * S && target.kind !== "laser") {
+				// stalk & pounce
+				c.facing = dx >= 0 ? 1 : -1;
+				const wig = rand(0.4, 1.1);
+				let e = 0;
+				while (e < wig) {
+					e += yield;
+					this.setPose("crouch", { wiggle: Math.floor(e / 0.09) % 2, head: { eyes: "wide" } }, "low");
+					if (target.dead) return;
+				}
+				const lx = this.clampToSurf(s, target.x + Math.sign(dx) * 2 * S);
+				yield* this.jumpArc(s.id, lx, { noCrouch: true, T: 0.32, apex: 9 * S });
+				this.tryCatch(target);
+				yield* this.wait(0.2, "crouch", { head: { eyes: "wide" } }, "low");
+				continue;
+			}
+			// close: bat it
+			c.facing = dx >= 0 ? 1 : -1;
+			if (target.kind === "laser") {
+				yield* this.jumpArc(s.id, this.clampToSurf(s, target.x), { noCrouch: true, T: 0.26, apex: 6 * S });
+				this.tryCatch(target);
+				continue;
+			}
+			yield* this.wait(0.12, "sit", { paw: "high", head: { eyes: "wide" } }, "low");
+			this.tryCatch(target);
+			yield* this.wait(0.18, "sit", { paw: "lick", head: { eyes: "wide" } }, "low");
+			yield* this.wait(0.15, "sit", { head: { eyes: "wide" } }, "low");
+		}
+		if (target.kind === "laser") { this.emote("what"); yield* this.wait(rand(1.5, 3), "sit", { head: { look: 0 } }, "sit"); }
+	};
+
+	// Straight-up leap with a swat at the top.
+	E.leap = function* (target, above) {
+		const c = this.cat, S = this.S;
+		const s = this.surf();
+		const h = Math.min(above - 6 * S, this.J.up);
+		let caught = false;
+		const self = this;
+		yield* this.jumpArc(s.id, this.clampToSurf(s, target.x), {
+			noCrouch: true, T: clamp(0.45 + h / (900 * S / 4), 0.45, 0.9), apex: h,
+			head: { eyes: "wide" },
+			onFlight: function (t) {
+				if (!caught && t > 0.35 && t < 0.65) caught = self.tryCatch(target);
+			}
+		});
+	};
+
+	E.tryCatch = function (target) {
+		const S = this.S, c = this.cat;
+		const hx = c.x + c.facing * 10 * S, hy = c.y - 10 * S; // her paws/face
+		const d = Math.hypot(target.x - hx, target.y - hy);
+		const reach = (target.kind === "lure" || target.kind === "butterfly") ? 16 * S : 14 * S;
+		if (d > reach && Math.abs(target.x - c.x) > 12 * S) return false;
+		if (d > reach * 1.6) return false;
+		if (target.onCatch) target.onCatch(this);
+		return true;
+	};
+
+	// ================================================================ toys
+
+	E.spawnToy = function (type, fromUser) {
+		if (this.toys.filter(function (t) { return !t.dead; }).length >= 4) {
+			const old = this.toys.find(function (t) { return !t.dead; });
+			if (old) this.removeToy(old);
+		}
+		const S = this.S, self = this;
+		let toy;
+		const above = function () { return { x: clamp(self.cat.x + rand(-1, 1) * self.W * 0.35, 30 * S, self.W - 30 * S), y: -20 * S }; };
+		if (type === "ball") {
+			const p = above();
+			toy = { kind: "ball", x: p.x, y: p.y, vx: rand(-60, 60) * S / 4, vy: 0, r: 4 * S, life: 90, bounce: 0.55, art: [ART.ball] };
+			toy.onCatch = function (cat) {
+				toy.vx = cat.cat.facing * rand(260, 520) * S / 4;
+				toy.vy = -rand(150, 420) * S / 4;
+				toy.surf = null;
+			};
+		} else if (type === "mouse") {
+			const fromLeft = chance(0.5);
+			toy = { kind: "mouse", x: fromLeft ? -10 * S : this.W + 10 * S, y: this.floorY, vx: 0, vy: 0, dir: fromLeft ? 1 : -1, r: 3 * S, life: 80, caught: 0, art: [ART.mouse0, ART.mouse1], surf: "floor", walker: true };
+			toy.onCatch = function (cat) {
+				toy.caught++;
+				cat.emote(toy.caught >= 3 ? "heart" : "note");
+				toy.vx = cat.cat.facing * rand(200, 380) * S / 4;
+				toy.vy = -rand(200, 380) * S / 4;
+				toy.surf = null;
+				toy.stun = 0.8;
+				if (toy.caught >= 4) toy.life = Math.min(toy.life, 4);
+			};
+		} else if (type === "treat") {
+			const p = above();
+			toy = { kind: "treat", x: p.x, y: p.y, vx: 0, vy: 0, r: 4 * S, life: 120, bounce: 0.2, art: [ART.fish] };
+			toy.onCatch = function (cat) {
+				if (toy.eating) return;
+				toy.eating = true;
+				cat.interrupt(cat.bEat(toy), "eat");
+			};
+		} else if (type === "laser") {
+			const sp = this.randomSurfacePoint();
+			toy = { kind: "laser", x: sp.x, y: sp.y, tx: sp.x, ty: sp.y, life: rand(18, 30), retarget: 0.5, el: null };
+			toy.onCatch = function () { toy.retarget = 0; toy.flee = true; };
+		} else if (type === "butterfly") {
+			const fromLeft = chance(0.5);
+			toy = { kind: "butterfly", x: fromLeft ? -10 * S : this.W + 10 * S, y: rand(this.H * 0.3, this.H * 0.75), vx: 0, vy: 0, life: rand(25, 40), art: [ART.fly0, ART.fly1], t0: Math.random() * 10, rest: 0, hx: rand(0.2, 0.8) * this.W, hy: rand(0.4, 0.85) * this.H };
+			toy.onCatch = function (cat) { toy.flee = 2.5; cat.emote("bang"); };
+		} else return;
+		toy.boring = 0;
+		toy.age = 0;
+		if (toy.art) {
+			toy.frames = toy.art.map(function (a) { return pixelArt(a, TOY_PAL, S); });
+			toy.el = document.createElement("div");
+			toy.el.className = "hildegard-sprite";
+			toy.frames.forEach(function (f, i) { f.style.display = i ? "none" : ""; toy.el.appendChild(f); });
+			toy.w = toy.frames[0].width; toy.h = toy.frames[0].height;
+		} else {
+			toy.el = document.createElement("div");
+			toy.el.className = "hildegard-laser";
+		}
+		this.root.appendChild(toy.el);
+		this.toys.push(toy);
+		// user-dropped toys get her attention right away (unless deeply asleep)
+		if (fromUser && (!this.sleeping || type === "treat" || chance(0.6))) {
+			this.wakeRequest = true;
+			this.interrupt(this.bPlay(toy), "play " + type);
+		}
+		return toy;
+	};
+
+	E.removeToy = function (t) {
+		t.dead = true;
+		if (t.el && t.el.parentNode) t.el.parentNode.removeChild(t.el);
+	};
+
+	E.randomSurfacePoint = function (near) {
+		const ids = Object.keys(this.surfaces);
+		const id = chance(0.55) ? "floor" : pick(ids);
+		const s = this.surfaces[id];
+		let x = rand(s.x1 + 5 * this.S, s.x2 - 5 * this.S);
+		if (near != null && chance(0.6)) x = clamp(near + rand(-1, 1) * 120 * this.S / 4, s.x1 + 4 * this.S, s.x2 - 4 * this.S);
+		return { x: x, y: s.y - 1 * this.S, surf: id };
+	};
+
+	E.bEat = function* (toy) {
+		const c = this.cat;
+		c.facing = toy.x > c.x ? 1 : -1;
+		for (let i = 0; i < 8; i++) {
+			yield* this.wait(0.25, "eat", { chew: i % 2, head: { eyes: "happy" } }, "up");
+			if (i === 3) this.emote("heart");
+		}
+		this.removeToy(toy);
+		yield* this.wait(0.4, "sit", { head: { eyes: "happy", mouth: "tongue" } }, "up");
+		yield* this.wait(0.8, "sit", { head: { eyes: "happy" } }, "up");
+		this.emote("heart");
+		yield* this.bGroom();
+	};
+
+	E.updateToys = function (dt) {
+		const S = this.S, g = 1800 * S / 4;
+		for (let i = this.toys.length - 1; i >= 0; i--) {
+			const t = this.toys[i];
+			if (t.dead) { this.toys.splice(i, 1); continue; }
+			t.age += dt;
+			t.life -= dt;
+			if (t.boring > 0) t.boring -= dt;
+			if (t.life <= 0) {
+				if (t.kind === "butterfly" || t.kind === "mouse") { t.leaving = true; if (t.x < -40 * S || t.x > this.W + 40 * S || t.y < -40 * S) this.removeToy(t); }
+				else { this.removeToy(t); continue; }
+			}
+			if (t.kind === "laser") this.updateLaser(t, dt);
+			else if (t.kind === "butterfly") this.updateButterfly(t, dt);
+			else this.updatePhysicsToy(t, dt, g);
+		}
+	};
+
+	E.updatePhysicsToy = function (t, dt, g) {
+		const S = this.S;
+		if (t.stun > 0) t.stun -= dt;
+		if (t.surf && !this.surfaces[t.surf]) t.surf = null;
+		if (t.surf) {
+			const s = this.surfaces[t.surf];
+			t.y = s.y;
+			if (t.walker && !(t.stun > 0)) {
+				// wind-up mouse: scurries, faster when she is close
+				const d = Math.abs(this.cat.x - t.x);
+				const sp = (d < 50 * S ? 70 : 32) * S * (t.leaving ? 2 : 1);
+				if (d < 50 * S && !t.leaving) t.dir = this.cat.x < t.x ? 1 : -1;
+				if (chance(dt * 0.4)) t.dir *= -1;
+				t.vx = lerp(t.vx, t.dir * sp, Math.min(1, dt * 6));
+			} else {
+				t.vx *= Math.max(0, 1 - dt * (t.kind === "ball" ? 0.9 : 6));
+			}
+			t.x += t.vx * dt;
+			if (t.x < s.x1 || t.x > s.x2) {
+				if (s.floor) {
+					if (t.leaving) { /* runs off screen */ }
+					else if (t.walker && t.age < 3) { /* entering the screen */ }
+					else { t.x = clamp(t.x, s.x1 + 1, s.x2 - 1); t.vx = -t.vx * 0.6; if (t.walker) t.dir *= -1; }
+				} else if (t.walker && chance(0.6)) { t.dir *= -1; t.x = clamp(t.x, s.x1, s.x2); }
+				else t.surf = null; // falls off
+			}
+			if (t.kind === "ball") t.spin = (t.spin || 0) + t.vx * dt / (4 * S);
+		} else {
+			t.vy += g * dt;
+			const ny = t.y + t.vy * dt;
+			t.x += (t.vx || 0) * dt;
+			if (t.x < 4 * S) { t.x = 4 * S; t.vx = Math.abs(t.vx) * 0.6; }
+			if (t.x > this.W - 4 * S) { t.x = this.W - 4 * S; t.vx = -Math.abs(t.vx) * 0.6; }
+			if (t.vy > 0) {
+				const s = this.surfaceBelow(t.x, t.y, 0);
+				if (ny >= s.y) {
+					t.y = s.y;
+					if (t.vy > 140 * S / 4 && t.bounce) t.vy = -t.vy * t.bounce;
+					else { t.vy = 0; t.surf = s.id; }
+					return;
+				}
+			}
+			t.y = ny;
+		}
+		// lost toy below everything / off screen
+		if (t.y > this.H + 50 * S) this.removeToy(t);
+	};
+
+	E.updateLaser = function (t, dt) {
+		const S = this.S;
+		t.retarget -= dt;
+		if (t.retarget <= 0) {
+			const far = t.flee || chance(0.25);
+			const p = this.randomSurfacePoint(far ? null : t.x);
+			t.tx = p.x; t.ty = p.y;
+			t.retarget = rand(0.5, 2.2);
+			t.speed = far ? rand(5, 9) : rand(2, 5);
+			t.flee = false;
+		}
+		const k = Math.min(1, dt * (t.speed || 3));
+		t.x = lerp(t.x, t.tx, k) + Math.sin(this.t * 31) * 0.6;
+		t.y = lerp(t.y, t.ty, k) + Math.cos(this.t * 27) * 0.6;
+	};
+
+	E.updateButterfly = function (t, dt) {
+		const S = this.S;
+		t.t0 += dt;
+		if (t.leaving || t.flee > 0) {
+			if (t.flee > 0) t.flee -= dt;
+			t.hx = t.x + (t.x < this.W / 2 ? -1 : 1) * 200 * S; t.hy = t.leaving ? -100 * S : this.H * 0.25;
+		} else if (chance(dt * 0.35)) {
+			// new destination: sometimes rest on a module
+			if (chance(0.3)) { const p = this.randomSurfacePoint(); t.hx = p.x; t.hy = p.y - 2 * S; t.rest = rand(2, 5); }
+			else { t.hx = rand(0.1, 0.9) * this.W; t.hy = rand(0.35, 0.92) * this.H; t.rest = 0; }
+		}
+		const dx = t.hx - t.x, dy = t.hy - t.y;
+		const d = Math.hypot(dx, dy);
+		const sp = (t.flee > 0 || t.leaving ? 70 : 28) * S;
+		const resting = t.rest > 0 && d < 3 * S;
+		if (resting) { t.rest -= dt; }
+		else if (d > 1) {
+			t.x += dx / d * Math.min(d, sp * dt) + Math.sin(t.t0 * 3.1) * 0.8 * S * dt * 10;
+			t.y += dy / d * Math.min(d, sp * dt) + Math.sin(t.t0 * 7.3) * 1.2 * S * dt * 10;
+		}
+		t.frame = resting ? (Math.floor(t.t0 * 1.5) % 2) : (Math.floor(t.t0 * 10) % 2);
+		if (t.leaving && (t.y < -30 * S || t.x < -30 * S || t.x > this.W + 30 * S)) this.removeToy(t);
+	};
+
+	E.renderToys = function () {
+		for (let i = 0; i < this.toys.length; i++) {
+			const t = this.toys[i];
+			if (t.dead || !t.el) continue;
+			if (t.kind === "laser") {
+				t.el.style.transform = "translate3d(" + Math.round(t.x) + "px," + Math.round(t.y) + "px,0)";
+				t.el.style.opacity = t.life < 1 ? Math.max(0, t.life) : 1;
+				continue;
+			}
+			let fr = 0;
+			if (t.kind === "mouse") fr = t.surf && Math.abs(t.vx) > 5 ? Math.floor(this.t * 12) % 2 : 0;
+			if (t.kind === "butterfly") fr = t.frame || 0;
+			if (t.frames.length > 1 && t.shown !== fr) { t.frames[t.shown || 0].style.display = "none"; t.frames[fr].style.display = ""; t.shown = fr; }
+			const flip = (t.kind === "mouse" && (t.vx < 0 || (t.vx === 0 && t.dir < 0))) ? -1 : 1;
+			const rot = t.kind === "ball" ? Math.round((t.spin || 0) * 57.3 / 90) * 90 : 0;
+			const yOff = t.kind === "butterfly" ? t.h / 2 : t.h;
+			t.el.style.transform = "translate3d(" + Math.round(t.x - t.w / 2) + "px," + Math.round(t.y - yOff) + "px,0) rotate(" + rot + "deg) scaleX(" + flip + ")";
+			t.el.style.opacity = t.life < 1 && t.kind !== "mouse" && t.kind !== "butterfly" ? Math.max(0, t.life) : 1;
+		}
+	};
+
+	// =========================================================== fishing rod
+
+	E.bindInput = function () {
+		const self = this;
+		this._down = function (ev) { self.onDown(ev); };
+		this._move = function (ev) { self.onMove(ev); };
+		this._up = function (ev) { self.onUp(ev); };
+		window.addEventListener("pointerdown", this._down, { capture: true, passive: true });
+		window.addEventListener("pointermove", this._move, { capture: true, passive: true });
+		window.addEventListener("pointerup", this._up, { capture: true, passive: true });
+		window.addEventListener("pointercancel", this._up, { capture: true, passive: true });
+		// let a finger drag the rod instead of panning or selecting text
+		if (this.cfg.rod) document.documentElement.classList.add("hildegard-touch");
+	};
+	E.unbindInput = function () {
+		window.removeEventListener("pointerdown", this._down, true);
+		window.removeEventListener("pointermove", this._move, true);
+		window.removeEventListener("pointerup", this._up, true);
+		window.removeEventListener("pointercancel", this._up, true);
+	};
+
+	E.onDown = function (ev) {
+		if (ev.target && ev.target.closest && ev.target.closest(".hildegard-toybox")) return;
+		if (ev.button != null && ev.button > 0) return;
+		this.press = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: 0, id: ev.pointerId };
+		// tap on a toy kicks it
+	};
+	E.onMove = function (ev) {
+		const p = this.press;
+		if (!p || p.id !== ev.pointerId) return;
+		p.moved = Math.max(p.moved, Math.hypot(ev.clientX - p.x, ev.clientY - p.y));
+		if (this.cfg.rod && p.moved > 12) {
+			if (!this.rod || this.rod.retracting) {
+				this.startRod(p.x, p.y);
+				if (window.getSelection) window.getSelection().removeAllRanges();
+			}
+			this.rod.tipX = ev.clientX; this.rod.tipY = ev.clientY;
+			this.rod.held = true;
+		}
+	};
+	E.onUp = function (ev) {
+		const p = this.press;
+		if (!p || p.id !== ev.pointerId) return;
+		this.press = null;
+		if (this.rod && this.rod.held) { this.rod.held = false; this.rod.releasedAt = this.t; return; }
+		if (p.moved > 12) return;
+		// a tap
+		const S = this.S, c = this.cat;
+		if (this.cfg.petting && Math.abs(p.x - c.x) < 14 * S && p.y < c.y + 3 * S && p.y > c.y - 22 * S) { this.pet(); return; }
+		for (let i = 0; i < this.toys.length; i++) {
+			const t = this.toys[i];
+			if (t.dead || t.kind === "laser" || t.kind === "butterfly") continue;
+			if (Math.hypot(t.x - p.x, t.y - 3 * S - p.y) < 10 * S) {
+				t.vx = (t.x - p.x) * 8 + rand(-1, 1) * 150; t.vy = -rand(300, 600) * S / 4; t.surf = null;
+				return;
+			}
+		}
+		// tap on empty space with the rod enabled: dangle the rod there for a moment
+		if (this.cfg.rod) {
+			if (!this.rod || this.rod.retracting) this.startRod(p.x, p.y);
+			this.rod.tipX = p.x; this.rod.tipY = p.y; this.rod.held = false; this.rod.releasedAt = this.t;
+		}
+	};
+
+	E.pet = function () {
+		if (this.cat.mode !== "ground") return;
+		if (this.sleeping) {
+			this.emote("heart");
+			this.earT = -0.01;
+			if (chance(0.3)) this.wakeRequest = true;
+			return;
+		}
+		this.interrupt(this.bPetted(), "petted");
+	};
+
+	E.startRod = function (x, y) {
+		const n = 10;
+		const L = this.cfg.rodLength * this.S / 4;
+		const pts = [];
+		for (let i = 0; i < n; i++) pts.push({ x: x, y: y + L * i / (n - 1), px: x, py: y + L * i / (n - 1) });
+		this.rod = { tipX: x, tipY: y, pts: pts, seg: L / (n - 1), held: true, releasedAt: null, retracting: false, ry: 0 };
+		const lure = this.lure = { kind: "lure", x: x, y: y + L, dead: false };
+		const self = this;
+		lure.onCatch = function (cat) {
+			if (!self.rod) return;
+			const last = self.rod.pts[self.rod.pts.length - 1];
+			last.px = last.x - cat.cat.facing * rand(10, 22);
+			last.py = last.y + rand(8, 20);
+			if (chance(0.3)) cat.emote("heart");
+		};
+		this.rodSvg.style.display = "";
+		this.lureEl.style.display = "";
+		// she wakes up for this (if not sound asleep) and hunts
+		this.rodSince = this.t;
+		if (!this.sleeping) { this.wakeRequest = true; this.interrupt(this.huntLure(), "rod"); }
+	};
+
+	E.huntLure = function* () {
+		const lure = this.lure;
+		this.emote("bang");
+		yield* this.wait(0.3, "crouch", { head: { eyes: "wide" } }, "low");
+		yield* this.hunt(lure);
+		this.doing = "rod over";
+		yield* this.wait(rand(1, 2.5), "sit", { head: { look: 0 } }, "sit");
+		if (chance(0.5)) yield* this.bGroom();
+	};
+
+	E.updateRod = function (dt) {
+		const r = this.rod;
+		if (!r) return;
+		const S = this.S;
+		if (!r.held && r.releasedAt != null && this.t - r.releasedAt > this.cfg.rodLinger && !r.retracting) r.retracting = true;
+		if (r.retracting) {
+			r.tipY -= 900 * dt * S / 4;
+			if (r.pts[r.pts.length - 1].y < -40) {
+				this.rod = null;
+				this.lure.dead = true;
+				this.rodSvg.style.display = "none";
+				this.lureEl.style.display = "none";
+				return;
+			}
+		}
+		// a sleeping cat wakes up if the lure keeps dancing near her
+		if (this.sleeping && this.lure) {
+			const d = Math.hypot(this.lure.x - this.cat.x, this.lure.y - this.cat.y);
+			if (d < 60 * S || this.t - this.rodSince > 4) { this.wakeRequest = true; this.interrupt(this.huntLure(), "rod"); this.sleeping = false; }
+		}
+		// verlet rope
+		const pts = r.pts;
+		pts[0].x = r.tipX; pts[0].y = r.tipY;
+		const g = 1400 * S / 4 * dt * dt;
+		for (let i = 1; i < pts.length; i++) {
+			const p = pts[i];
+			const vx = (p.x - p.px) * 0.985, vy = (p.y - p.py) * 0.985;
+			p.px = p.x; p.py = p.y;
+			p.x += vx; p.y += vy + g;
+		}
+		for (let k = 0; k < 8; k++) {
+			for (let i = 1; i < pts.length; i++) {
+				const a = pts[i - 1], b = pts[i];
+				const dx = b.x - a.x, dy = b.y - a.y;
+				const d = Math.hypot(dx, dy) || 0.001;
+				const diff = (d - r.seg) / d;
+				if (i === 1) { b.x -= dx * diff; b.y -= dy * diff; }
+				else { a.x += dx * diff * 0.5; a.y += dy * diff * 0.5; b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5; }
+			}
+			pts[0].x = r.tipX; pts[0].y = r.tipY;
+		}
+		// the lure rests on surfaces instead of passing through them
+		const last = pts[pts.length - 1];
+		const s = this.surfaceBelow(last.px, last.py, 0);
+		if (last.y > s.y - 1 * S) { last.y = s.y - 1 * S; last.py = last.y + (last.py - last.y) * 0.3; last.px = lerp(last.px, last.x, 0.4); }
+		this.lure.x = last.x; this.lure.y = last.y;
+	};
+
+	E.renderRod = function () {
+		const r = this.rod;
+		if (!r) return;
+		const S = this.S;
+		this.rodLine.setAttribute("points", r.pts.map(function (p) { return Math.round(p.x) + "," + Math.round(p.y); }).join(" "));
+		// the stick: from the finger up and away, like a hand holding it
+		const dir = r.tipX > this.W / 2 ? 1 : -1;
+		this.rodStick.setAttribute("x1", Math.round(r.tipX)); this.rodStick.setAttribute("y1", Math.round(r.tipY));
+		this.rodStick.setAttribute("x2", Math.round(r.tipX + dir * 60 * S)); this.rodStick.setAttribute("y2", Math.round(r.tipY - 90 * S));
+		const lw = this.lureEl.width, lh = this.lureEl.height;
+		const last = r.pts[r.pts.length - 1], prev = r.pts[r.pts.length - 2];
+		const ang = Math.atan2(last.x - prev.x, prev.y - last.y) * 57.3 + 180;
+		this.lureEl.style.transform = "translate3d(" + Math.round(last.x - lw / 2) + "px," + Math.round(last.y - lh + 2 * S) + "px,0) rotate(" + Math.round(ang) + "deg)";
+		this.lureEl.style.transformOrigin = "50% 0";
+	};
+
+	// ============================================================== emotes
+
+	E.emote = function (kind) {
+		const S = this.S;
+		if (this.emotes.length > 5) return;
+		const el = pixelArt(ART[kind], TOY_PAL, Math.max(2, S - 1));
+		el.className = "hildegard-emote";
+		this.root.appendChild(el);
+		this.emotes.push({ el: el, t: 0, dur: kind === "zzz" ? 2.6 : 1.4, kind: kind, dx: rand(-3, 3) * S });
+	};
+
+	E.updateEmotes = function (dt) {
+		const S = this.S, c = this.cat;
+		for (let i = this.emotes.length - 1; i >= 0; i--) {
+			const m = this.emotes[i];
+			m.t += dt;
+			const k = m.t / m.dur;
+			if (k >= 1) { m.el.parentNode && m.el.parentNode.removeChild(m.el); this.emotes.splice(i, 1); continue; }
+			const headX = c.x + c.facing * (m.kind === "zzz" ? 8 : 9) * S;
+			const x = headX + m.dx + (m.kind === "zzz" ? Math.sin(m.t * 3) * 3 * S + k * 8 * S * c.facing : 0);
+			const y = c.y - (m.kind === "zzz" ? 16 : 24) * S - k * 12 * S;
+			const sc = m.kind === "zzz" ? 0.6 + k * 0.6 : (k < 0.15 ? k / 0.15 : 1);
+			m.el.style.transform = "translate3d(" + Math.round(x - m.el.width / 2) + "px," + Math.round(y) + "px,0) scale(" + sc.toFixed(2) + ")";
+			m.el.style.opacity = k > 0.7 ? ((1 - k) / 0.3).toFixed(2) : 1;
+		}
+	};
+
+	HildegardEngine.DEFAULTS = DEFAULTS;
+	root.HildegardEngine = HildegardEngine;
+})(window);

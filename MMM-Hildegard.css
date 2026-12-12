@@ -1,0 +1,109 @@
+/* MMM-Hildegard */
+.hildegard-layer {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	overflow: hidden;
+	contain: strict;
+}
+
+.hildegard-cat,
+.hildegard-sprite,
+.hildegard-emote,
+.hildegard-laser,
+.hildegard-name {
+	position: absolute;
+	left: 0;
+	top: 0;
+	will-change: transform;
+	image-rendering: pixelated;
+	image-rendering: crisp-edges;
+}
+
+.hildegard-sprite canvas { display: block; image-rendering: pixelated; }
+.hildegard-emote { transform-origin: 50% 100%; }
+
+.hildegard-name {
+	font: 600 12px/1 "Roboto Condensed", sans-serif;
+	color: #888;
+	letter-spacing: 1px;
+	white-space: nowrap;
+}
+
+.hildegard-laser {
+	width: 14px;
+	height: 14px;
+	margin: -7px 0 0 -7px;
+	border-radius: 50%;
+	background: radial-gradient(circle, #fff 0 18%, #ff2a2a 30%, rgba(255, 30, 30, 0.45) 55%, rgba(255, 0, 0, 0) 72%);
+	box-shadow: 0 0 10px 4px rgba(255, 40, 40, 0.35);
+}
+
+.hildegard-rod {
+	position: absolute;
+	left: 0;
+	top: 0;
+	overflow: visible;
+}
+.hildegard-rod-line { fill: none; stroke: #d8d8d8; stroke-width: 1.5; }
+.hildegard-rod-stick { stroke: #a87444; stroke-width: 6; stroke-linecap: round; }
+
+.hildegard-toybox {
+	position: absolute;
+	display: flex;
+	gap: 10px;
+	padding: 8px;
+	pointer-events: auto;
+	opacity: 0.28;
+	transition: opacity 0.4s;
+}
+.hildegard-toybox.awake,
+.hildegard-toybox:hover { opacity: 0.9; }
+.hildegard-bottom-right { right: 12px; bottom: 12px; }
+.hildegard-bottom-left { left: 12px; bottom: 12px; }
+.hildegard-top-right { right: 12px; top: 12px; }
+.hildegard-top-left { left: 12px; top: 12px; }
+.hildegard-bottom-center { left: 50%; bottom: 12px; transform: translateX(-50%); }
+
+.hildegard-toy-btn {
+	width: 52px;
+	height: 52px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: rgba(255, 255, 255, 0.06);
+	border: 1px solid rgba(255, 255, 255, 0.25);
+	border-radius: 12px;
+	padding: 0;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.hildegard-toy-btn:active { background: rgba(255, 255, 255, 0.2); }
+.hildegard-toy-btn canvas { image-rendering: pixelated; }
+.hildegard-laser-icon {
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: radial-gradient(circle, #fff 0 20%, #ff2a2a 35%, rgba(255, 0, 0, 0) 72%);
+}
+
+.hildegard-debug div {
+	position: absolute;
+	height: 3px;
+	background: rgba(0, 255, 120, 0.6);
+}
+.hildegard-debug-info {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	color: #0f8;
+	font: 12px monospace;
+}
+
+/* touch: dragging the fishing rod should not pan or select text */
+html.hildegard-touch,
+html.hildegard-touch body {
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
