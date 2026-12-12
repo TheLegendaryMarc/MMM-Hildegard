@@ -16,6 +16,8 @@
 	const pick = function (arr) { return arr[Math.floor(Math.random() * arr.length)]; };
 	const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
 	const lerp = function (a, b, t) { return a + (b - a) * t; };
+	const smooth = function (t) { return t * t * (3 - 2 * t); };
+	const easeOut = function (t) { return 1 - (1 - t) * (1 - t); };
 
 	function weighted(obj) {
 		let sum = 0, k;
@@ -835,44 +837,138 @@
 		yield* this.wait(0.5, "sit", { head: { eyes: "wide" } }, "puff");
 	};
 
-	// Climb a vertical wall (screen edge or module side).
+	// Climb a vertical wall (screen edge or module side), the way real cats
+	// do: not a steady glide but a series of bounds. Each bound: gather the
+	// hind legs up under the body, kick off, fly up with the front paws
+	// stretched out, hook the claws in (a little slip as they catch), then
+	// hang for a moment while the hind legs find a hold. Now and then she
+	// stops to hang on and look around.
 	// side: +1 wall to her right, -1 wall to her left.
 	E.climb = function* (wallX, side, toY) {
 		const c = this.cat, S = this.S;
-		// hop onto the wall
-		const startY = c.y - 3 * S;
+		const a = this.activity();
+		const pace = 0.8 + 0.4 * a; // a bit snappier when she's lively
 		c.facing = side;
-		this.setPose("crouch", { head: { eyes: "wide" } }, "back");
-		let e = 0; while (e < 0.2) e += yield;
+		c.rot = 0;
+		// size up the wall: crouch, eyes on the target, butt wiggle
+		let e = 0;
+		const sizeUp = rand(0.35, 0.7) / pace;
+		while (e < sizeUp) {
+			e += yield;
+			const w = e > sizeUp * 0.35 ? Math.round(Math.sin(e * 26)) : 0;
+			this.setPose("crouch", { wiggle: w, head: { eyes: "wide" } }, "back");
+		}
+		// first leap: the biggest one, from the floor onto the wall
 		c.mode = "climb";
 		const x0 = c.x, y0 = c.y;
+		const firstY = Math.max(toY, c.y - rand(9, 13) * S);
+		const T0 = 0.26;
 		e = 0;
-		while (e < 0.22) {
-			const dt = yield; e += dt;
-			const t = Math.min(1, e / 0.22);
-			c.x = lerp(x0, wallX, t);
-			c.y = lerp(y0, startY, t) - Math.sin(t * Math.PI) * 6 * S;
-			c.rot = -90 * side * t;
-			this.setPose("jump", { phase: "up", head: { eyes: "wide" } }, "back");
+		while (e < T0) {
+			e += yield;
+			const t = Math.min(1, e / T0);
+			const k = easeOut(t);
+			c.x = lerp(x0, wallX, Math.min(1, t * 1.25));
+			c.y = lerp(y0, firstY - 1.2 * S, k) - Math.sin(t * Math.PI) * 3 * S;
+			c.rot = -90 * side * smooth(Math.min(1, t * 1.4));
+			c.sx = 1.12 - 0.12 * t; c.sy = 0.94 + 0.06 * t;
+			if (t < 0.35) this.setPose("jump", { phase: "up", head: { eyes: "wide" } }, "back");
+			else this.setPose("climb", { stage: "reach" }, "back");
 		}
-		// scramble up
+		c.x = wallX;
 		c.rot = -90 * side;
-		const speed = 30 * S;
-		while (c.y > toY) {
-			const dt = yield;
-			const step = Math.min(c.y - toY, speed * dt);
-			c.y -= step;
-			c.phase += step / (13 * S) * TAU;
-			this.setPose("run", { head: { eyes: "wide" } }, "back");
+		yield* this.climbCatch(firstY, side);
+		// bounds up the wall
+		let n = 0;
+		while (c.y > toY + 0.5) {
+			const r = c.y - toY;
+			let d = r <= 24 * S ? r : rand(15, 21) * S;
+			if (r - d < 9 * S && r - d > 0) d = r / 2;
+			// hang on: hind legs scrabble for a hold
+			let hold = rand(0.08, 0.2) / pace;
+			let look = null;
+			if (n > 1 && Math.random() < 0.22) { hold = rand(0.5, 1.1); look = pick([1, 1, 0, -1]); }
+			e = 0;
+			while (e < hold) {
+				e += yield;
+				const opts = { stage: "grip", kick: Math.floor(e * 14) % 2 === 0 && e < 0.25 };
+				if (look !== null && e > 0.15 && e < hold - 0.1) opts.head = { eyes: "open", look: look };
+				this.setPose("climb", opts, "back");
+			}
+			yield* this.climbBound(c.y - d, side, pace);
+			n++;
 		}
+		c.y = toY;
+		// a last moment hooked in before pulling up
+		e = 0; while (e < 0.1) { e += yield; this.setPose("climb", { stage: "grip" }, "back"); }
 		return true;
+	};
+
+	// One bound up the wall, ending with the claws hooked in at y.
+	E.climbBound = function* (y, side, pace) {
+		const c = this.cat, S = this.S;
+		const y0 = c.y, d = y0 - y;
+		// gather: hind legs come up, the back arches, front paws stay put
+		const Tg = rand(0.13, 0.2) / pace;
+		let e = 0;
+		while (e < Tg) {
+			e += yield;
+			const t = Math.min(1, e / Tg);
+			c.sx = 1 - 0.08 * smooth(t); c.sy = 1 + 0.05 * smooth(t);
+			this.setPose("climb", { stage: t < 0.3 ? "grip" : "gather" }, "back");
+		}
+		// kick off and fly: fast start, slowing at the top like a real leap
+		const Tl = clamp(0.21 * Math.sqrt(d / (18 * S)), 0.12, 0.26) / Math.sqrt(pace);
+		const over = Math.min(1.4 * S, d * 0.1);
+		e = 0;
+		while (e < Tl) {
+			e += yield;
+			const t = Math.min(1, e / Tl);
+			const k = 1 - Math.pow(1 - t, 2.2);
+			c.y = y0 - (d + over) * k;
+			c.sx = t < 0.2 ? lerp(0.92, 1.12, t / 0.2) : lerp(1.12, 1, (t - 0.2) / 0.8);
+			c.sy = t < 0.2 ? lerp(1.05, 0.94, t / 0.2) : lerp(0.94, 1, (t - 0.2) / 0.8);
+			c.tilt = -5 * side * Math.sin(t * Math.PI);
+			this.setPose("climb", { stage: t < 0.22 ? "push" : "reach" }, "back");
+		}
+		c.tilt = 0;
+		yield* this.climbCatch(y, side);
+	};
+
+	// Claws hook in: a little slip down to y and a squash as she catches.
+	E.climbCatch = function* (y, side) {
+		const c = this.cat;
+		const y0 = c.y, T = 0.09;
+		let e = 0;
+		while (e < T) {
+			e += yield;
+			const t = Math.min(1, e / T);
+			c.y = lerp(y0, y, easeOut(t));
+			c.sx = lerp(0.9, 1, t); c.sy = lerp(1.06, 1, t);
+			this.setPose("climb", { stage: "grip", kick: t > 0.5 }, "back");
+		}
+		c.y = y;
 	};
 
 	// From the wall, pull up / hop onto a surface.
 	E.hopFromWall = function* (toSurf, x2) {
-		const c = this.cat;
+		const c = this.cat, S = this.S;
+		// front paws over the edge, then swing the body up and over
+		const r0 = c.rot, y0 = c.y, x0 = c.x, dir = x2 > c.x ? 1 : -1;
+		const T = 0.16;
+		let e = 0;
+		while (e < T) {
+			e += yield;
+			const t = Math.min(1, e / T);
+			c.rot = r0 * (1 - smooth(t) * 0.6);
+			c.y = y0 - 3 * S * easeOut(t);
+			c.x = x0 + dir * 2 * S * t;
+			c.sx = lerp(0.92, 1.06, t);
+			this.setPose("climb", { stage: t < 0.5 ? "grip" : "gather" }, "back");
+		}
 		c.rot = 0;
-		yield* this.jumpArc(toSurf, x2, { noCrouch: true, T: 0.3, apex: 4 * this.S });
+		c.tilt = r0 * 0.4;
+		yield* this.jumpArc(toSurf, x2, { noCrouch: true, T: 0.26, apex: 3 * S });
 	};
 
 	// ------------------------------------------------------------ planning

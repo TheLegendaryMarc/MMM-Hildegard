@@ -389,6 +389,64 @@
 		return { base: [6, by + 1] };
 	}
 
+	// Climbing a wall, drawn as if the wall were the ground (row 23) and "up
+	// the wall" were to the right; the engine rotates the sprite onto the wall.
+	// A climbing cat moves in bounds: gather (hind legs pulled up under the
+	// arched back), push (hind legs kick off, body stretches), reach (in the
+	// air, front paws stretched up) and grip (front claws hooked in, hind legs
+	// hanging and scrabbling).
+	function climb(g, o) {
+		o = o || {};
+		const st = o.stage || "grip";
+		// a front leg stretched up the wall, sloping toward it
+		const reach = function (x0, y0, n, c) {
+			for (let i = 0; i < n; i++) { const yy = y0 + Math.floor(i / 3); g.set(x0 + i, yy, c); g.set(x0 + i, yy + 1, c); }
+			g.set(x0 + n, y0 + Math.floor((n - 1) / 3) + 1, c);
+		};
+		let by, headX, headY, base;
+		if (st === "gather") {
+			by = 11;
+			g.leg(10, by + 6, 23, 4, "w", true);
+			g.leg(21, by + 6, 23, 1, "w", true);
+			g.stamp(BODY, 6, by);
+			g.stamp(["KKKKKKKK", ".kkkkkk."].reverse(), 10, by - 2); // arched back
+			g.leg(8, by + 6, 23, 5, "W", true);
+			g.leg(19, by + 6, 23, 2, "W", true);
+			g.set(7, by + 3, "W"); g.set(8, by + 4, "W");
+			headX = 21; headY = 2; base = [7, by + 1];
+		} else if (st === "push") {
+			by = 10;
+			g.leg(8, by + 6, 23, -5, "w", true);
+			reach(23, by + 5, 7, "w");
+			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.leg(6, by + 6, 23, -6, "W", false);
+			reach(21, by + 6, 8, "W");
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 23; headY = 1; base = [6, by + 1];
+		} else if (st === "reach") {
+			by = 10;
+			g.leg(8, by + 6, 20, -6, "w", false);
+			reach(23, by + 4, 8, "w");
+			g.stamp(BODY, 5, by); g.stamp(BODY, 7, by);
+			g.leg(6, by + 6, 21, -7, "W", false);
+			reach(21, by + 5, 9, "W");
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 23; headY = 0; base = [6, by + 1];
+		} else { // grip
+			by = 12;
+			const kick = o.kick ? 1 : 0; // hind paws scrabbling for a hold
+			g.leg(9, by + 6, 22 - kick, -3 + kick, "w", false);
+			g.leg(22, by + 6, 23, 3, "w", true);
+			g.stamp(BODY, 5, by);
+			g.leg(6, by + 6, 23 - (1 - kick), -2 - kick, "W", true);
+			g.leg(19, by + 6, 23, 3, "W", true);
+			g.set(6, by + 3, "W"); g.set(7, by + 4, "W");
+			headX = 20; headY = 3; base = [6, by + 1];
+		}
+		head(g, headX, headY, o.head || { eyes: "wide" });
+		return { base: base };
+	}
+
 	function eat(g, o) {
 		o = o || {};
 		g.leg(9, 17, 23, 0, "w", true);
@@ -417,6 +475,7 @@
 		crouch: crouch,
 		stretch: stretch,
 		jump: jump,
+		climb: climb,
 		land: function (g, o) { return standLike(g, { legs: [{ dx: -1, lift: 0 }, { dx: -1, lift: 0 }, { dx: 1, lift: 0 }, { dx: 1, lift: 0 }], low: 2, head: o.head }); },
 		eat: eat
 	};
