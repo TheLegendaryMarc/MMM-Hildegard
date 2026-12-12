@@ -452,31 +452,18 @@
 		const g = cv.getContext("2d");
 		const R = function (x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x - left), Math.round(y - top), Math.round(w), Math.round(h)); };
 		const post = function (cx, y1, y2) {
-			R(cx - 3 * S - 1, y1, 6 * S + 2, y2 - y1, "#5a4630");
-			for (let y = y1; y < y2; y += S) R(cx - 3 * S, y, 6 * S, S, Math.floor((y - y1) / S) % 2 ? "#c7a86e" : "#e0c890");
-			R(cx - 3 * S, y1, S, y2 - y1, "rgba(0,0,0,0.18)");
+			R(cx - 3 * S - 1, y1, 6 * S + 2, y2 - y1, "#3a3a3a");
+			for (let y = y1; y < y2; y += S) R(cx - 3 * S, y, 6 * S, S, Math.floor((y - y1) / S) % 2 ? "#bfae8c" : "#cdbd9c");
 		};
-		const plush = function (p, h) {
-			R(p.x1 - 1, p.y - 1, p.x2 - p.x1 + 2, h + 2, "#3b2f52");
-			R(p.x1, p.y, p.x2 - p.x1, h, "#7a66a8");
-			R(p.x1, p.y, p.x2 - p.x1, S, "#9a88c6");
-			R(p.x1, p.y + h - S, p.x2 - p.x1, S, "#5a4a80");
+		// plain grey boards
+		const board = function (x1, y, x2, h) {
+			R(x1 - 1, y - 1, x2 - x1 + 2, h + 2, "#3a3a3a");
+			R(x1, y, x2 - x1, h, "#8c8c8c");
+			R(x1, y + h - S, x2 - x1, S, "#6e6e6e");
 		};
-		// base
-		R(X - 22 * S - 1, F - 3 * S - 1, 44 * S + 2, 3 * S + 1, "#3b2f52");
-		R(X - 22 * S, F - 3 * S, 44 * S, 3 * S, "#7a66a8");
-		R(X - 22 * S, F - 3 * S, 44 * S, S, "#9a88c6");
-		// posts: main post to the top, a second one holding platform 1
 		post(X, F - H + 4 * S, F - 3 * S);
-		post(X + dir * 22 * S, plats[0].y + 4 * S, F - 3 * S);
-		plush(plats[0], 4 * S);
-		plush(plats[1], 4 * S);
-		plush(plats[2], 4 * S);
-		// a cozy rim on the top bed
-		const b = plats[2];
-		R(b.x1 - 1, b.y - 3 * S - 1, 3 * S + 2, 3 * S + 1, "#3b2f52"); R(b.x1, b.y - 3 * S, 3 * S, 3 * S, "#8e7bbd");
-		R(b.x2 - 3 * S - 1, b.y - 3 * S - 1, 3 * S + 2, 3 * S + 1, "#3b2f52"); R(b.x2 - 3 * S, b.y - 3 * S, 3 * S, 3 * S, "#8e7bbd");
-		// a little hole in the second post's box? keep it simple: a hideout box on the base
+		board(X - 22 * S, F - 3 * S, X + 22 * S, 3 * S);
+		plats.forEach(function (p) { board(p.x1, p.y, p.x2, 4 * S); });
 		cv.className = "hildegard-sprite";
 		cv.style.transform = "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
 		this.treeHost.appendChild(cv);
