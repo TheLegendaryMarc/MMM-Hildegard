@@ -96,8 +96,7 @@
 
 	// Front-facing head, 12 x 11. Tuxedo face: black with a white blaze that
 	// widens over the nose, pink nose, white chin.
-	function head(g, x, y, o) {
-		o = o || {};
+	function headFront(o) {
 		const eyes = o.eyes || "open";
 		const rows = [
 			".K........K.",
@@ -174,9 +173,143 @@
 			rows[1] = "KK........KK".split("");
 			rows[2] = "KKPK....KPKK".split("");
 		}
+		return rows;
+	}
+
+	// Three-quarter head, turned toward the right (the way she faces): the
+	// blaze and nose move over, the far eye and far ear get narrower and the
+	// near black cheek wider. Same 12 x 11 footprint as the front head.
+	const HEAD_34 = [
+		".K........K.",
+		".KK......KK.",
+		"KKPK....KPKK",
+		"KKPPKkkKKPKK",
+		"KKKKKKKWWKKK",
+		"KEEEKKKWWEEK",
+		"KEEEKKKWWEEK",
+		"kKKKKKWWWWKK",
+		"KKKKKWWWNNWK",
+		".KKKWWWWwWWK",
+		"..KKWWWWWW.."
+	];
+	// Profile, facing right: both ears up at the back, one almond eye, the
+	// white blaze running down the bridge of the nose, pink nose at the tip,
+	// white muzzle and chin, black cheek.
+	const HEAD_SIDE = [
+		"...K...K....",
+		"..KPK.KK....",
+		"..KPPKKPK...",
+		".KKKKKKKKK..",
+		"KKKKKKKKKWK.",
+		"KKKKKEEEKWWK",
+		"kKKKKEEEKWWW",
+		"KKKKKKKKWWWN",
+		".KKKKKKWWWWW",
+		"..KKKKWWWwW.",
+		"...KWWWWWW.."
+	];
+
+	function headTurned(o, side) {
+		const eyes = o.eyes || "open";
+		const rows = (side ? HEAD_SIDE : HEAD_34).map(function (r) { return r.split(""); });
+		const set = function (r, c, ch) { if (rows[r]) rows[r][c] = ch; };
+		// eyes: [row, first col, width]; the pupil sits toward the nose
+		const EYES = side ? [[5, 5, 3]] : [[5, 1, 3], [5, 9, 2]];
+		const look = o.look == null ? 1 : o.look; // 1/2 toward the nose, -1 back, 0 up
+		EYES.forEach(function (ey) {
+			const r = ey[0], c0 = ey[1], w = ey[2];
+			const fwd = c0 + w - 1, back = c0, mid = c0 + (w > 2 ? 1 : w - 1);
+			for (let i = 0; i < w; i++) { set(r, c0 + i, "E"); set(r + 1, c0 + i, "E"); }
+			if (eyes === "open") {
+				if (look === 0) set(r, mid, "e");
+				else if (look < 0) { set(r, back, "e"); set(r + 1, back, "e"); }
+				else { set(r, fwd, "e"); set(r + 1, fwd, "e"); }
+			} else if (eyes === "wide") {
+				// big round pupil with a glint, a rim of green still showing
+				set(r, mid, "e"); set(r + 1, mid, "e"); set(r, fwd, "e");
+				set(r, mid === back ? fwd : back, "h");
+			} else if (eyes === "half") {
+				for (let i = 0; i < w; i++) set(r, c0 + i, "l");
+				set(r + 1, fwd, "e");
+			} else if (eyes === "closed") {
+				for (let i = 0; i < w; i++) { set(r, c0 + i, "K"); set(r + 1, c0 + i, "l"); }
+			} else if (eyes === "happy") { // ^
+				for (let i = 0; i < w; i++) { set(r, c0 + i, i === mid - c0 ? "l" : "K"); set(r + 1, c0 + i, i === mid - c0 ? "K" : "l"); }
+			}
+		});
+
+		const mouth = o.mouth || "closed";
+		if (side) {
+			if (mouth === "yawn") {
+				// jaw drops open: pink inside, fang at the front
+				rows[8] = ".KKKKKKWmmmW".split("");
+				rows[9] = "..KKKKWWmtm.".split("");
+				rows[10] = "...KWWWWWWm.".split("");
+				rows.push("....WWWWWW..".split(""));
+				set(8, 10, "W");
+			} else if (mouth === "tongue") {
+				set(9, 10, "t"); set(9, 11, "t"); set(10, 11, "t");
+			} else if (mouth === "meow") {
+				set(8, 10, "m"); set(8, 11, "m");
+			} else if (mouth === "carry") {
+				set(8, 9, "m"); set(8, 10, "m"); // jaws closed around something
+			}
+		} else {
+			if (mouth === "yawn") {
+				rows[8] = "KKKKWWWNNWWK".split("");
+				rows[9] = ".KKWWmmmmWWK".split("");
+				rows[10] = "..KWWmttmWW.".split("");
+				rows.push("....WWmmWW..".split(""));
+				set(9, 5, "W"); set(9, 8, "W");
+			} else if (mouth === "tongue") {
+				rows[10] = "..KKWWttWW..".split("");
+				rows.push("......tt....".split(""));
+			} else if (mouth === "meow") {
+				rows[9] = ".KKKWWmmWWWK".split("");
+				rows[10] = "..KKWWmmWW..".split("");
+			} else if (mouth === "carry") {
+				set(9, 7, "m"); set(9, 8, "m");
+			}
+		}
+
+		const ears = o.ears || "up";
+		if (side) {
+			if (ears === "flat") {
+				rows[0] = "............".split("");
+				rows[1] = "KK..........".split("");
+				rows[2] = ".KPPKKKK....".split("");
+			} else if (ears === "twitchL" || ears === "twitchR") {
+				rows[0] = "..K.....K...".split(""); // ears flick a pixel apart
+			}
+		} else {
+			if (ears === "twitchL") { set(0, 1, "."); set(1, 0, "K"); set(0, 0, "K"); }
+			if (ears === "twitchR") { set(0, 10, "."); set(1, 11, "K"); set(0, 11, "K"); }
+			if (ears === "flat") {
+				rows[0] = "............".split("");
+				rows[1] = "KK........KK".split("");
+			}
+		}
+		return rows;
+	}
+
+	// The head in any of five views. o.turn: 0 = facing you, 1 = three
+	// quarters toward the way she faces, 2 = profile; -1 / -2 the same,
+	// turned back over her shoulder (mirrored).
+	function head(g, x, y, o) {
+		o = o || {};
+		const turn = o.turn | 0;
+		let rows;
+		if (!turn) rows = headFront(o);
+		else {
+			const a = Math.min(2, Math.abs(turn));
+			const look = o.look == null ? 1 : o.look;
+			rows = headTurned(Object.assign({}, o, { look: look === 2 ? 1 : look }), a === 2);
+			if (turn < 0) rows = rows.map(function (r) { return r.slice().reverse(); });
+		}
 		g.stamp(rows.map(function (r) { return r.join(""); }), x, y);
-		// where the mouth is, so she can carry things in it
-		g.mouth = [x + 6, y + 9.5];
+		// where the mouth is, so she can carry things in it (moves as she turns)
+		const mx = [6, 8, 10.5][Math.min(2, Math.abs(o.turn | 0))];
+		g.mouth = [x + ((o.turn | 0) < 0 ? 12 - mx : mx), y + (Math.abs(o.turn | 0) === 2 ? 8.5 : 9.5)];
 	}
 
 	// Side body, 20 x 8, black back, white chest, belly and thigh.
@@ -708,7 +841,7 @@
 		ctx.putImageData(img, 0, 0);
 		c.px = img.data;
 		c.mouth = g.mouth;
-		if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value);
+		if (this.cache.size > 900) this.cache.delete(this.cache.keys().next().value);
 		this.cache.set(key, c);
 		return c;
 	};

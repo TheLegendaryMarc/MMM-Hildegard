@@ -619,6 +619,12 @@
 		this.dis = null;
 		this.shownFam = null;
 		this.headDyShown = 0;
+		this.headTurn = 0;      // head view on screen: -2..2 (see sprites.js head)
+		this.headGoal = 0;
+		this.headStepT = 0;
+		this.glance = null;     // a short idle look to the side or at you
+		this.glanceT = rand(2, 5);
+		this.huntTarget = null;
 		this.tail = { angle: 3.05, curl: -0.035, len: 11, sway: 0 };
 		this.tailMood = TAIL.sit;
 		this.blinkT = rand(2, 5);
@@ -778,6 +784,7 @@
 		if (r.done) { this.releaseCarried(true); this.brain = this.life(); }
 
 		this.updateFace(dt);
+		this.updateHead(dt);
 		this.updateTail(dt);
 		this.updateTransition(dt);
 		this.updateBody(dt);
@@ -791,6 +798,7 @@
 
 	E.interrupt = function (gen, label) {
 		this.pending = gen;
+		this.huntTarget = null;
 		if (label) this.doing = label;
 		this.wakeRequest = false;
 	};
@@ -831,6 +839,100 @@
 		this.twitch = Math.max(0, this.twitch - dt * 2.2);
 	};
 
+	// ------------------------------------------------------- head turning
+	// The head has five views: facing you (0), three quarters (1) and profile
+	// (2) toward the way she faces, and the same looking back over her
+	// shoulder (-1, -2). Each frame picks where she wants to look; the head
+	// then turns one view at a time (front, three quarters, profile), so it
+	// never snaps. Order: an explicit head.turn from the behavior, then what
+	// she is watching (fishing rod, toy she hunts, things flying by), then
+	// head.look from the behavior, then little idle glances, then the pose's
+	// natural view.
+
+	// side-view bodies look where they go; front-facing ones look at you
+	const HEAD_DEFAULT = { walk: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	// how far she will turn her head while watching something, per pose
+	const HEAD_FREE = { stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
+
+	E.gazeTarget = function () {
+		if (this.sleeping) return null;
+		if (this.rod && this.lure && !this.lure.dead) return this.lure;
+		const h = this.huntTarget;
+		if (h && !h.dead) return h;
+		// things that move catch her eye
+		let best = null, bd = this.W * 0.6;
+		for (let i = 0; i < this.toys.length; i++) {
+			const t = this.toys[i];
+			if (t.dead || t.boring > 0) continue;
+			if (t.kind !== "butterfly" && t.kind !== "laser" && t.kind !== "mouse" && !(Math.abs(t.vx || 0) + Math.abs(t.vy || 0) > 40)) continue;
+			const d = Math.hypot(t.x - this.cat.x, t.y - this.cat.y);
+			if (d < bd) { bd = d; best = t; }
+		}
+		return best;
+	};
+
+	// look: head.look values from the behaviors mapped onto the head views
+	function lookToTurn(look, front) {
+		if (look === 2) return 0;
+		if (front) return look === 1 ? 1 : look === -1 ? -1 : 0;
+		return look === 1 ? 2 : look === -1 ? -2 : 1;
+	}
+
+	E.updateHead = function (dt) {
+		const c = this.cat, S = this.S;
+		const name = this.pose.name, h = this.pose.opts.head || {};
+		const front = name === "sitFront";
+		const def = HEAD_DEFAULT[name] == null ? 0 : HEAD_DEFAULT[name];
+		let goal = def, eyeUp = false;
+		// the body turned around: the head keeps looking the same way
+		// (only if she was already looking back; otherwise the head swings with her)
+		if (this.headFacing != null && this.headFacing !== c.facing) { if (this.headTurn < 0) this.headTurn = -this.headTurn; this.glance = null; }
+		this.headFacing = c.facing;
+
+		const g = h.turn == null && h.eyes !== "closed" && h.eyes !== "happy" ? this.gazeTarget() : null;
+		if (h.turn != null) goal = h.turn;
+		else if (g) {
+			const dx = (g.x - c.x) * c.facing, dy = g.y - (c.y - 16 * S), adx = Math.abs(dx);
+			eyeUp = dy < -14 * S && -dy > adx * 0.6;
+			if (front) goal = adx < 6 * S ? 0 : (adx > 26 * S && adx > -dy ? 2 : 1) * Math.sign(dx);
+			else if (HEAD_FREE[name]) {
+				if (dx >= 0) goal = eyeUp && adx < 14 * S ? 1 : 2;
+				else goal = adx < 10 * S ? (eyeUp ? -1 : 0) : -2;
+			} else goal = def; // walking, leaping...: eyes on the way ahead
+			if (eyeUp && Math.abs(goal) === 2 && adx < 30 * S) goal = Math.sign(goal); // looking up turns the face a bit toward you
+		} else if (h.look != null) {
+			goal = lookToTurn(h.look, front);
+		} else if (this.glance && this.glance.pose === name) {
+			goal = this.glance.turn;
+		}
+		this.gazeUp = eyeUp;
+
+		// idle glances: a look to the side, over the shoulder, or at you
+		this.glanceT -= dt;
+		if (this.glance && this.glanceT < 0) { this.glance = null; this.glanceT = rand(2.5, 7); }
+		else if (!this.glance && this.glanceT < 0) {
+			const eyesOpen = !h.eyes || h.eyes === "open";
+			let turns = null;
+			if (eyesOpen && h.look == null && h.turn == null) {
+				if (name === "sitFront" || name === "loaf") turns = [-2, -1, 1, 2, 1, -1];
+				else if (name === "stand" || name === "sit") turns = [0, 0, 1, -2, -1];
+				else if (name === "walk" && chance(0.35)) turns = [0, 1, 1];
+			}
+			if (turns) { this.glance = { pose: name, turn: pick(turns) }; this.glanceT = name === "walk" ? rand(0.5, 1.1) : rand(0.8, 2.6); }
+			else this.glanceT = rand(1.5, 5);
+		}
+
+		this.headGoal = goal;
+		if (!this.cfg.smoothTransitions) { this.headTurn = goal; return; }
+		// one view at a time: about 0.07 s each, a little quicker when excited
+		this.headStepT += dt;
+		const stepT = g || name === "run" || name === "jump" ? 0.05 : 0.075;
+		if (this.headTurn !== goal && this.headStepT >= stepT) {
+			this.headStepT = 0;
+			this.headTurn += goal > this.headTurn ? 1 : -1;
+		} else if (this.headTurn === goal) this.headStepT = stepT;
+	};
+
 	// Turning around and tilting are eased instead of snapping.
 	E.updateBody = function (dt) {
 		const c = this.cat;
@@ -863,6 +965,11 @@
 
 	E.headOpts = function (h) {
 		h = Object.assign({ eyes: "open" }, h || {});
+		h.turn = this.headTurn || 0;
+		if (!h.turn) delete h.turn;
+		if (this.gazeUp && (h.eyes === "open" || h.eyes === "wide")) h.look = 0;
+		else if (h.turn) { if (h.look === 2 || h.look === -1) delete h.look; } // the head already turned that way
+		else if (this.headGoal) h.look = this.headGoal > 0 ? 1 : -1; // the eyes lead, the head follows
 		if (this.blinkT < 0 && (h.eyes === "open" || h.eyes === "wide")) h.eyes = "closed";
 		if (this.earT < 0 && !h.ears) h.ears = (this.earT > -0.09) ? "twitchL" : "twitchR";
 		return h;
@@ -986,6 +1093,7 @@
 			if (this.feedingWeights) this.feedingWeights(w);
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
 			this.wakeRequest = false;
+			this.huntTarget = null;
 			const choice = weighted(w);
 			this.doing = choice;
 			if (choice === "sleep") yield* this.bSleep();
@@ -1047,8 +1155,9 @@
 
 	E.turn = function* (dir) {
 		if (this.cat.facing === dir) return;
-		this.setPose("stand", {}, "up");
-		yield* this.wait(0.12);
+		// head first: she looks back over her shoulder, then the body follows
+		this.setPose("stand", { head: { turn: -2 } }, "up");
+		yield* this.wait(this.cfg.smoothTransitions ? 0.26 : 0.12);
 		this.cat.facing = dir;
 		yield* this.wait(0.12);
 	};
@@ -1559,8 +1668,9 @@
 			} else if (move === "side") {
 				const n = Math.floor(rand(2, 5));
 				for (let i = 0; i < n; i++) {
-					yield* this.wait(0.3 * tempo, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
-					yield* this.wait(0.3 * tempo, "sit", { headDy: 3, head: { eyes: "closed" } }, "sit");
+					// head turned back over the shoulder to reach the flank
+					yield* this.wait(0.3 * tempo, "sit", { headDy: 2, head: { turn: -2, eyes: "closed", mouth: "tongue" } }, "sit");
+					yield* this.wait(0.3 * tempo, "sit", { headDy: 3, head: { turn: -2, eyes: "closed" } }, "sit");
 				}
 			} else if (move === "ear") {
 				yield* this.earScratch();
@@ -1781,6 +1891,7 @@
 	// Chase a target {x, y, dead, kind}. Generic for every toy and the rod.
 	E.hunt = function* (target) {
 		const S = this.S, c = this.cat, J = this.J;
+		this.huntTarget = target; // her eyes (and head) follow it
 		let giveUp = 0;
 		const until = this.t + (target.maxTime || (target.kind === "lure" ? 9999 : rand(25, 60)));
 		let bats = 0;
