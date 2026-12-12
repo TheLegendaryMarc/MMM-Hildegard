@@ -145,6 +145,9 @@
 		} else if (mouth === "tongue") {
 			rows[10] = "..WWWttWWW..".split("");
 			rows.push(".....tt.....".split(""));
+		} else if (mouth === "carry") {
+			// jaws closed around something: a dark grip line under the nose
+			rows[9][5] = "m"; rows[9][6] = "m";
 		} else if (mouth === "meow") {
 			rows[9] = ".KWWWmmWWWK.".split("");
 			rows[10] = "..WWWmmWWW..".split("");
@@ -159,6 +162,8 @@
 			rows[2] = "KKPK....KPKK".split("");
 		}
 		g.stamp(rows.map(function (r) { return r.join(""); }), x, y);
+		// where the mouth is, so she can carry things in it
+		g.mouth = [x + 6, y + 9.5];
 	}
 
 	// Side body, 20 x 8, black back, white chest, belly and thigh.
@@ -653,6 +658,7 @@
 		for (let i = 0; i < scratch.p.length; i++) if (scratch.p[i]) g.p[i] = scratch.p[i];
 		if (t && t.onTop) drawTail(g, t);
 		g.outline();
+		g.mouth = scratch.mouth || null;
 		return g;
 	};
 	// Cache key for a pose + head options + tail shape (tail quantized so
@@ -664,7 +670,8 @@
 	};
 	Painter.prototype.get = function (pose, opts, tail, makeCanvas) {
 		const key = this.key(pose, opts, tail);
-		return { key: key, canvas: this.frame(key, pose, opts, tail, makeCanvas) };
+		const canvas = this.frame(key, pose, opts, tail, makeCanvas);
+		return { key: key, canvas: canvas, mouth: canvas.mouth || null };
 	};
 	// Returns an ImageData-backed canvas (1 px per art pixel). Cached by key.
 	Painter.prototype.frame = function (key, pose, opts, tail, makeCanvas) {
@@ -682,6 +689,7 @@
 		}
 		ctx.putImageData(img, 0, 0);
 		c.px = img.data;
+		c.mouth = g.mouth;
 		if (this.cache.size > 400) this.cache.delete(this.cache.keys().next().value);
 		this.cache.set(key, c);
 		return c;

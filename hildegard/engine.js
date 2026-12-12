@@ -767,6 +767,7 @@
 
 		// interrupts happen only with four paws on the ground
 		if (this.pending && this.cat.mode === "ground") {
+			this.releaseCarried(true);
 			this.brain = this.pending;
 			this.pending = null;
 			this.sleeping = false;
@@ -783,7 +784,7 @@
 		}
 		this.brainDt = dt;
 		const r = this.brain.next(dt);
-		if (r.done) this.brain = this.life();
+		if (r.done) { this.releaseCarried(true); this.brain = this.life(); }
 
 		this.updateFace(dt);
 		this.updateTail(dt);
@@ -820,6 +821,7 @@
 			// the ground is gone: fall right away, whatever she was doing
 			this.pending = null;
 			this.sleeping = false;
+			this.releaseCarried(true);
 			this.brain = this.fallThen();
 		}
 	};
@@ -883,6 +885,7 @@
 		const pose = smooth ? this.shownPose() : this.pose;
 		const opts = Object.assign({}, pose.opts);
 		if (opts.head !== false) opts.head = this.headOpts(opts.head);
+		if (this.carried && opts.head) opts.head.mouth = "carry";
 		if (pose.name === "walk" || pose.name === "run") {
 			const n = pose.name === "walk" ? 8 : 6;
 			opts.phase = Math.round(((c.phase % TAU) + TAU) % TAU / (TAU / n)) % n * (TAU / n);
@@ -900,6 +903,7 @@
 
 		const tail = pose.opts.noTail ? false : this.tail;
 		const f = this.painter.get(pose.name, opts, tail, makeCanvas);
+		if (f.mouth) this.mouthLocal = f.mouth;
 
 		// start a dissolve when the pose itself changes
 		if (smooth && this.shownFam && fam !== this.shownFam && this.shownPx) {
@@ -935,8 +939,10 @@
 		const fc = this.face == null ? c.facing : this.face;
 		const fx = (fc === 0 ? c.facing : Math.sign(fc)) * (0.3 + 0.7 * Math.abs(fc));
 		const rot = this.rotShown == null ? c.rot + c.tilt : this.rotShown;
+		this.catXf = { fx: fx * c.sx, rot: rot };
 		this.catEl.style.transform = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
 		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x) + "px," + Math.round(c.y + 2 * S) + "px,0) translateX(-50%)";
+		this.placeCarried();
 		this.renderToys();
 		this.renderTree();
 		this.renderRod();
@@ -983,7 +989,8 @@
 				away: 0.35,
 				tree: this.tree ? 0.8 + 3.2 * a : 0,
 				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
-				play: toy ? 3 + 9 * a : 0
+				play: toy ? 3 + 9 * a : 0,
+				carry: this.carryableToy() ? 0.8 + 2.4 * a : 0
 			};
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
 			this.wakeRequest = false;
@@ -1000,6 +1007,7 @@
 			else if (choice === "tree") yield* this.bTree();
 			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
 			else if (choice === "play") yield* this.bPlay(toy);
+			else if (choice === "carry") yield* this.bCarry(this.carryableToy());
 			yield;
 		}
 	};
@@ -1772,6 +1780,7 @@
 		this.emote("bang");
 		yield* this.wait(0.35, "crouch", { head: { eyes: "wide" } }, "low");
 		yield* this.hunt(toy);
+		if (this.canCarry(toy) && (toy.spent || toy.wantCarry || chance(0.35))) { yield* this.bCarry(toy); return; }
 		if (chance(0.4)) yield* this.bGroom();
 	};
 
@@ -1780,7 +1789,8 @@
 		const S = this.S, c = this.cat, J = this.J;
 		let giveUp = 0;
 		const until = this.t + (target.maxTime || (target.kind === "lure" ? 9999 : rand(25, 60)));
-		while (!target.dead && this.t < until) {
+		let bats = 0;
+		while (!target.dead && this.t < until && !target.spent && !target.wantCarry) {
 			yield; // every round costs at least one frame
 			const s = this.surf();
 			const ts = this.surfaceBelow(target.x, target.y, 4 * S);
@@ -1848,6 +1858,8 @@
 				this.tryCatch(target);
 				continue;
 			}
+			// a ball lying still right in front of her: sometimes she just takes it
+			if (target.kind === "ball" && ++bats > 1 && target.surf && Math.abs(target.vx) < 8 * S && chance(0.35)) { target.wantCarry = true; break; }
 			yield* this.wait(0.12, "sit", { paw: "high", head: { eyes: "wide" } }, "low");
 			this.tryCatch(target);
 			yield* this.wait(0.18, "sit", { paw: "lick", head: { eyes: "wide" } }, "low");
@@ -1883,6 +1895,176 @@
 		return true;
 	};
 
+
+	// ============================================================ carrying
+	// She picks a toy up in her mouth and takes it somewhere: onto a module,
+	// into a corner or to her favorite hiding spot, and drops it there.
+
+	E.canCarry = function (t) {
+		return !!t && !t.dead && !t.carried && (t.kind === "ball" || t.kind === "mouse");
+	};
+
+	// A toy lying still that she could pick up and take away.
+	E.carryableToy = function () {
+		let best = null, bd = Infinity;
+		for (let i = 0; i < this.toys.length; i++) {
+			const t = this.toys[i];
+			if (!this.canCarry(t) || !t.surf || t.age < 2 || t.life < 15 || t.stashed > this.t) continue;
+			if (t.kind === "mouse" && !t.spent) continue;
+			if (Math.abs(t.vx || 0) > 10 * this.S || !this.reachable(t.surf)) continue;
+			const d = Math.hypot(t.x - this.cat.x, t.y - this.cat.y);
+			if (d < bd) { bd = d; best = t; }
+		}
+		return best;
+	};
+
+	// Where the toy should go.
+	E.carryTarget = function (toy) {
+		const S = this.S, c = this.cat;
+		// her favorite hiding spot, picked once (it moves if its module goes away)
+		if (!this.stash || !this.surfaces[this.stash.surf]) {
+			const sp = this.randomSpot(0.5);
+			const fl = this.surfaces.floor, r = this.surfRange(fl);
+			if (sp.surf === "floor") sp.x = chance(0.5) ? r[0] + 10 * S : r[1] - 10 * S;
+			this.stash = sp;
+		}
+		for (let k = 0; k < 6; k++) {
+			let sp;
+			const roll = Math.random();
+			if (roll < 0.4) sp = { surf: this.stash.surf, x: this.stash.x + rand(-6, 6) * S };
+			else if (roll < 0.75) sp = this.randomSpot(1);
+			else {
+				// a corner of the floor
+				const r = this.surfRange(this.surfaces.floor);
+				sp = { surf: "floor", x: chance(0.5) ? r[0] + rand(4, 14) * S : r[1] - rand(4, 14) * S };
+			}
+			const s = this.surfaces[sp.surf];
+			if (!s || !this.reachable(sp.surf)) continue;
+			sp.x = this.clampToSurf(s, sp.x);
+			if (sp.surf === c.surf && Math.abs(sp.x - toy.x) < 70 * S) continue;
+			return sp;
+		}
+		return null;
+	};
+
+	E.bCarry = function* (toy) {
+		if (!this.canCarry(toy)) return;
+		const S = this.S, c = this.cat, self = this;
+		const gone = function () { return toy.dead || toy.carried && self.carried !== toy; };
+		// 1. go to the toy (she grabs it with her head down, mouth ~12 px in front)
+		for (let tries = 0; tries < 3; tries++) {
+			if (gone() || !toy.surf) return;
+			const side = toy.x >= c.x ? -1 : 1;
+			const s = this.surfaces[toy.surf];
+			if (!s) return;
+			const sx = this.clampToSurf(s, toy.x + side * 12 * S);
+			const tid = toy.surf, tx = toy.x;
+			const ok = yield* this.goTo(toy.surf, sx, Math.abs(sx - c.x) > 120 * S ? 34 * S : 18 * S, function () { return gone() || toy.surf !== tid || Math.abs(toy.x - tx) > 8 * S; });
+			if (ok && c.surf === toy.surf && Math.abs(toy.x - c.x) < 20 * S) break;
+			if (tries === 2) return;
+			yield;
+		}
+		if (gone()) return;
+		c.facing = toy.x >= c.x ? 1 : -1;
+		// 2. sniff, then grab
+		yield* this.wait(0.18, "stand", { head: { eyes: "open", look: 1 } }, "up");
+		yield* this.wait(0.3, "eat", { head: { eyes: "open" } }, "up");
+		if (gone() || !toy.surf || Math.abs(toy.x - c.x) > 22 * S) return;
+		this.grabToy(toy);
+		yield* this.wait(0.16, "eat", { chew: 1, head: { eyes: "happy" } }, "up");
+		yield* this.wait(0.22, "stand", { head: { eyes: "open" } }, "up");
+		// 3. carry it, tail up, proud trot
+		const dest = this.carryTarget(toy);
+		if (dest && this.carried === toy) {
+			this.doing = "carry " + toy.kind + " → " + dest.surf;
+			yield* this.goTo(dest.surf, dest.x, rand(19, 24) * S, function () { return self.carried !== toy; });
+		}
+		if (this.carried !== toy) return;
+		// 4. put it down
+		yield* this.wait(0.15, "stand", {}, "up");
+		yield* this.wait(0.25, "eat", { head: { eyes: "open" } }, "up");
+		this.releaseCarried(false);
+		toy.stashed = this.t + rand(40, 90);
+		toy.boring = rand(20, 45);
+		toy.life = Math.max(toy.life, 60);
+		yield* this.wait(0.3, "stand", { head: { eyes: "open" } }, "up");
+		// 5. a proud look at you
+		if (chance(0.5)) this.emote("heart");
+		yield* this.wait(rand(1.4, 3), "sitFront", { head: { look: 2, eyes: chance(0.5) ? "happy" : "open" } }, "sit");
+		if (chance(0.3)) yield* this.bGroom();
+	};
+
+	E.grabToy = function (toy) {
+		this.releaseCarried(true);
+		this.carried = toy;
+		toy.carried = true;
+		toy.surf = null;
+		toy.vx = toy.vy = 0;
+		toy.stun = 0;
+		toy.grabK = 0;
+		toy.gx0 = toy.x; toy.gy0 = toy.y;
+		toy.swing = 0; toy.swingV = 0;
+		this._carryPX = this._carryPY = null;
+		this.mouthShown = null;
+		toy.carryRot = 0;
+		toy.carryFlip = this.cat.facing;
+		// hold the mouse by its back, the ball near its top
+		toy.grip = (toy.kind === "mouse" ? 1 : 0.5) * this.S;
+		if (toy.el) toy.el.style.transformOrigin = "50% " + toy.grip + "px";
+	};
+
+	// Let go of what she carries. drop = true: knocked loose (she got
+	// distracted), it tumbles away a little.
+	E.releaseCarried = function (drop) {
+		const t = this.carried;
+		if (!t) return;
+		this.carried = null;
+		t.carried = false;
+		if (t.el) t.el.style.transformOrigin = "";
+		if (t.dead) return;
+		t.surf = null;
+		t.vx = drop ? this.cat.facing * rand(40, 110) * this.S / 4 : this.cat.facing * 8 * this.S / 4;
+		t.vy = drop ? -rand(60, 140) * this.S / 4 : 0;
+		if (t.kind === "mouse") t.dir = this.cat.facing;
+	};
+
+	// Glue the carried toy to her mouth, through her rotation, flip and squash.
+	E.placeCarried = function () {
+		const t = this.carried;
+		if (!t || !this.mouthLocal) return;
+		const S = this.S, c = this.cat, dt = this.brainDt || 0.016;
+		const xf = this.catXf || { fx: c.facing * c.sx, rot: c.rot + c.tilt };
+		// the mouth glides between poses instead of jumping a few pixels
+		const ms = this.mouthShown || (this.mouthShown = this.mouthLocal.slice());
+		const mk = Math.min(1, dt * 22);
+		ms[0] = lerp(ms[0], this.mouthLocal[0], mk); ms[1] = lerp(ms[1], this.mouthLocal[1], mk);
+		const lx = (ms[0] - 16) * S * xf.fx;
+		const ly = (ms[1] - 24) * S * c.sy;
+		const rot = xf.rot, a = rot / 57.2958;
+		const cs = Math.cos(a), sn = Math.sin(a);
+		const gx = c.x + lx * cs - ly * sn;
+		const gy = c.y + lx * sn + ly * cs;
+		// the mouse dangles: a little spring driven by her movement
+		if (t.kind === "mouse") {
+			const vx = (c.x - (this._carryPX == null ? c.x : this._carryPX)) / Math.max(dt, 0.001);
+			const vy = (c.y - (this._carryPY == null ? c.y : this._carryPY)) / Math.max(dt, 0.001);
+			const target = clamp(-vx * 0.05 + (c.mode === "air" ? -vy * 0.02 * c.facing : 0), -35, 35);
+			t.swingV += ((target - t.swing) * 60 - t.swingV * 9) * dt;
+			t.swing += t.swingV * dt;
+		}
+		this._carryPX = c.x; this._carryPY = c.y;
+		t.carryFlip = xf.fx < 0 ? -1 : 1;
+		t.carryRot = rot + (t.kind === "mouse" ? t.swing + 12 * c.facing : 0);
+		// toy coordinates are bottom-center; the grip point sits in her mouth
+		const bx = gx, by = gy - t.grip + t.h;
+		if (t.grabK < 1) {
+			t.grabK = Math.min(1, t.grabK + dt / 0.18);
+			const k = 1 - Math.pow(1 - t.grabK, 3);
+			t.x = lerp(t.gx0, bx, k); t.y = lerp(t.gy0, by, k);
+			t.carryRot *= k;
+		} else { t.x = bx; t.y = by; }
+	};
+
 	// ================================================================ toys
 
 	E.spawnToy = function (type, fromUser) {
@@ -1911,7 +2093,8 @@
 				toy.vy = -rand(200, 380) * S / 4;
 				toy.surf = null;
 				toy.stun = 0.8;
-				if (toy.caught >= 4) toy.life = Math.min(toy.life, 4);
+				if (toy.caught >= 3 && !toy.spent && chance(0.75)) { toy.spent = true; toy.vx *= 0.4; toy.life = Math.max(toy.life, 60); }
+				else if (toy.caught >= 5) toy.life = Math.min(toy.life, 4);
 			};
 		} else if (type === "treat") {
 			const p = above();
@@ -1969,6 +2152,7 @@
 
 	E.removeToy = function (t) {
 		t.dead = true;
+		if (this.carried === t) this.carried = null;
 		if (t.el && t.el.parentNode) t.el.parentNode.removeChild(t.el);
 	};
 
@@ -2003,8 +2187,9 @@
 			t.age += dt;
 			t.life -= dt;
 			if (t.boring > 0) t.boring -= dt;
+			if (t.carried) { t.life = Math.max(t.life, 5); continue; }
 			if (t.life <= 0) {
-				if (t.kind === "butterfly" || t.kind === "mouse") { t.leaving = true; if (t.x < -40 * S || t.x > this.W + 40 * S || t.y < -40 * S) this.removeToy(t); }
+				if (t.kind === "butterfly" || (t.kind === "mouse" && !t.spent)) { t.leaving = true; if (t.x < -40 * S || t.x > this.W + 40 * S || t.y < -40 * S) this.removeToy(t); }
 				else { this.removeToy(t); continue; }
 			}
 			if (t.kind === "laser") this.updateLaser(t, dt);
@@ -2020,7 +2205,7 @@
 		if (t.surf) {
 			const s = this.surfaces[t.surf];
 			t.y = s.y;
-			if (t.walker && !(t.stun > 0)) {
+			if (t.walker && !(t.stun > 0) && !t.spent) {
 				// wind-up mouse: scurries, faster when she is close
 				const d = Math.abs(this.cat.x - t.x);
 				const sp = (d < 50 * S ? 70 : 32) * S * (t.leaving ? 2 : 1);
@@ -2114,11 +2299,12 @@
 			if (t.kind === "mouse") fr = t.surf && Math.abs(t.vx) > 5 ? Math.floor(this.t * 12) % 2 : 0;
 			if (t.kind === "butterfly") fr = t.frame || 0;
 			if (t.frames.length > 1 && t.shown !== fr) { t.frames[t.shown || 0].style.display = "none"; t.frames[fr].style.display = ""; t.shown = fr; }
-			const flip = (t.kind === "mouse" && (t.vx < 0 || (t.vx === 0 && t.dir < 0))) ? -1 : 1;
-			const rot = t.kind === "ball" ? Math.round((t.spin || 0) * 57.3 / 90) * 90 : 0;
+			let flip = (t.kind === "mouse" && (t.vx < 0 || (t.vx === 0 && t.dir < 0))) ? -1 : 1;
+			let rot = t.kind === "ball" ? Math.round((t.spin || 0) * 57.3 / 90) * 90 : 0;
+			if (t.carried) { flip = t.carryFlip; rot = t.carryRot; }
 			const yOff = t.kind === "butterfly" ? t.h / 2 : t.h;
-			t.el.style.transform = "translate3d(" + Math.round(t.x - t.w / 2) + "px," + Math.round(t.y - yOff) + "px,0) rotate(" + rot + "deg) scaleX(" + flip + ")";
-			t.el.style.opacity = t.life < 1 && t.kind !== "mouse" && t.kind !== "butterfly" ? Math.max(0, t.life) : 1;
+			t.el.style.transform = "translate3d(" + Math.round(t.x - t.w / 2) + "px," + Math.round(t.y - yOff) + "px,0) rotate(" + (t.carried ? rot.toFixed(1) : rot) + "deg) scaleX(" + flip + ")";
+			t.el.style.opacity = t.life < 1 && (t.kind !== "mouse" || t.spent) && t.kind !== "butterfly" ? Math.max(0, t.life) : 1;
 		}
 	};
 
@@ -2173,7 +2359,7 @@
 		if (this.cfg.petting && Math.abs(p.x - c.x) < 14 * S && p.y < c.y + 3 * S && p.y > c.y - 22 * S) { this.pet(); return; }
 		for (let i = 0; i < this.toys.length; i++) {
 			const t = this.toys[i];
-			if (t.dead || t.kind === "laser" || t.kind === "butterfly") continue;
+			if (t.dead || t.carried || t.kind === "laser" || t.kind === "butterfly") continue;
 			if (Math.hypot(t.x - p.x, t.y - 3 * S - p.y) < 10 * S) {
 				t.vx = (t.x - p.x) * 8 + rand(-1, 1) * 150; t.vy = -rand(300, 600) * S / 4; t.surf = null;
 				return;
