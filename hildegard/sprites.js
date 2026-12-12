@@ -12,13 +12,13 @@
 	const FEET_ROW = 23 + OY; // grid row of the feet
 
 	const DEFAULT_PALETTE = {
-		K: "#202028", // black fur
-		k: "#3a3a48", // black fur highlight
+		K: "#050505", // black fur (real black)
+		k: "#1c1c23", // soft sheen on the black fur
 		W: "#f4f4f4", // white fur
 		w: "#c4c4ce", // white fur in shadow (far legs)
 		P: "#e9a3b3", // pink (inner ears)
 		N: "#f2a2b2", // nose
-		E: "#d9c25a", // iris
+		E: "#a8c95a", // iris (green, like Hildegard's)
 		e: "#0b0b0e", // pupil
 		h: "#ffffff", // eye glint
 		l: "#6a6a78", // light line on black fur (closed eyes)
@@ -103,35 +103,36 @@
 			".K........K.",
 			".KK......KK.",
 			"KKPK....KPKK",
-			"KKPKKKKKKPKK",
+			"KKPPKkkKPPKK",
 			"KKKKKWWKKKKK",
-			"KEEKKWWKKEEK",
-			"KEEKWWWWKEEK",
-			"KKKWWWWWWKKK",
-			"KKWWWNNWWWKK",
+			"KEEEKWWKEEEK",
+			"KEEEKWWKEEEK",
+			"kKKKWWWWKKKk",
+			"KKKWWNNWWKKK",
 			".KWWWwwWWWK.",
 			"..WWWWWWWW.."
 		].map(function (r) { return r.split(""); });
 
-		// highlight on the crown
-		rows[3][4] = "k"; rows[3][7] = "k";
-
-		const L = [[5, 1], [5, 2], [6, 1], [6, 2]];   // left eye pixels  [row, col]
-		const R = [[5, 9], [5, 10], [6, 9], [6, 10]]; // right eye pixels
-		function eye(px, a, b, c, d) { rows[px[0][0]][px[0][1]] = a; rows[px[1][0]][px[1][1]] = b; rows[px[2][0]][px[2][1]] = c; rows[px[3][0]][px[3][1]] = d; }
-		const look = o.look || 1; // 1 = toward facing direction, -1 back, 0 up
+		// Big green eyes, 3 x 2. Row/col of each eye's pixels.
+		const L = [[5, 1], [5, 2], [5, 3], [6, 1], [6, 2], [6, 3]];
+		const R = [[5, 8], [5, 9], [5, 10], [6, 8], [6, 9], [6, 10]];
+		function eye(px, top, bottom) {
+			for (let i = 0; i < 3; i++) { rows[px[i][0]][px[i][1]] = top[i]; rows[px[i + 3][0]][px[i + 3][1]] = bottom[i]; }
+		}
+		const look = o.look == null ? 1 : o.look; // 1 = toward facing direction, -1 back, 0 up, 2 = at you
 		if (eyes === "open") {
-			if (look === 0) { eye(L, "e", "e", "E", "E"); eye(R, "e", "e", "E", "E"); }
-			else if (look > 0) { eye(L, "E", "e", "E", "e"); eye(R, "E", "e", "E", "e"); }
-			else { eye(L, "e", "E", "e", "E"); eye(R, "e", "E", "e", "E"); }
+			if (look === 0) { eye(L, "EeE", "EEE"); eye(R, "EeE", "EEE"); }
+			else if (look === 2) { eye(L, "EeE", "EeE"); eye(R, "EeE", "EeE"); }
+			else if (look > 0) { eye(L, "EEe", "EEe"); eye(R, "EEe", "EEe"); }
+			else { eye(L, "eEE", "eEE"); eye(R, "eEE", "eEE"); }
 		} else if (eyes === "wide") {
-			eye(L, "h", "e", "e", "e"); eye(R, "h", "e", "e", "e");
+			eye(L, "hee", "eee"); eye(R, "hee", "eee");
 		} else if (eyes === "half") {
-			eye(L, "l", "l", "E", "e"); eye(R, "l", "l", "E", "e");
+			eye(L, "lll", "EeE"); eye(R, "lll", "EeE");
 		} else if (eyes === "closed") {
-			eye(L, "K", "K", "l", "l"); eye(R, "K", "K", "l", "l");
+			eye(L, "KKK", "lll"); eye(R, "KKK", "lll");
 		} else if (eyes === "happy") { // ^ ^
-			eye(L, "l", "l", "K", "K"); eye(R, "l", "l", "K", "K");
+			eye(L, "Kl.".replace(".", "K"), "lKl"); eye(R, "KlK", "lKl");
 		}
 
 		const mouth = o.mouth || "closed";
@@ -268,6 +269,41 @@
 		return { base: [6, 21] };
 	}
 
+	// Sitting, seen from the front, like the photo: black flanks, white chest
+	// down to the belly, white front legs and paws, tail out to the side.
+	function sitFront(g, o) {
+		o = o || {};
+		const b = o.breath || 0;
+		// haunches
+		g.ellipse(9.5, 19.2, 4.6, 4.4, function (x, y) { return y < 17 && x < 9 ? "k" : "K"; });
+		g.ellipse(22.5, 19.2, 4.6, 4.4, function (x, y) { return y < 17 && x > 23 ? "k" : "K"; });
+		// torso: black sides, white chest and belly
+		g.ellipse(16, 15.5 - b * 0.5, 6.6, 7.6 + b * 0.5, function (x, y) {
+			const half = y < 12 ? 3.5 : 4.4;
+			if (Math.abs(x - 15.5) <= half) return "W";
+			return Math.abs(x - 15.5) <= half + 1 && y > 13 ? "w" : "K";
+		});
+		// hind paws peeking out
+		g.stamp(["WWW"], 6, 23);
+		g.stamp(["WWW"], 23, 23);
+		// front legs
+		const paw = o.paw;
+		for (let y = 16; y <= 22; y++) {
+			if (paw !== "lick") { g.set(12, y, "W"); g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
+			g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W"); g.set(19, y, "W");
+		}
+		if (paw !== "lick") g.stamp(["WWWWw"], 11, 23);
+		g.stamp(["wWWWW"], 16, 23);
+		head(g, 10, 1 + (o.headDy || 0), Object.assign({ look: 2 }, o.head || {}));
+		if (paw === "lick") {
+			// left paw lifted to the mouth
+			const pts = [[12, 17], [12, 16], [12, 15], [12, 14], [13, 13], [13, 12]];
+			pts.forEach(function (q) { g.set(q[0] - 1, q[1], "w"); g.set(q[0], q[1], "W"); g.set(q[0] + 1, q[1], "W"); g.set(q[0] + 2, q[1], "w"); });
+			g.stamp(["wWWWw", ".www."], 11, 10 + (o.headDy || 0));
+		}
+		return { base: [24, 21], tail: { angle: -0.15, curl: -0.05, len: 9 } };
+	}
+
 	function loaf(g, o) {
 		o = o || {};
 		g.stamp(BODY, 4, 15 + (o.breath || 0));
@@ -374,6 +410,7 @@
 		run: function (g, o) { return standLike(g, { legs: legsRun(o.phase || 0), head: o.head || { eyes: "wide" }, bob: Math.round(Math.sin(o.phase || 0)), headDx: 1 }); },
 		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head }); },
 		sit: sit,
+		sitFront: sitFront,
 		loaf: loaf,
 		curl: curl,
 		crouch: crouch,

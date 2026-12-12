@@ -75,13 +75,13 @@ Die Pixel-Art benutzt eine Palette. Jeder Eintrag kann über `colors` ersetzt we
 
 ```js
 colors: {
-	K: "#202028", // schwarzes Fell
-	k: "#3a3a48", // Glanz auf dem schwarzen Fell
+	K: "#050505", // schwarzes Fell
+	k: "#1c1c23", // leichter Glanz auf dem schwarzen Fell
 	W: "#f4f4f4", // weißes Fell
 	w: "#c4c4ce", // weißes Fell im Schatten (hintere Beine)
 	P: "#e9a3b3", // Ohren innen
 	N: "#f2a2b2", // Nase
-	E: "#d9c25a", // Augen
+	E: "#a8c95a", // Augen (grün)
 	O: "#8d8d9c"  // Umriss, damit sie auf schwarzem Hintergrund sichtbar bleibt
 }
 ```

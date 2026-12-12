@@ -951,27 +951,28 @@
 
 	E.bSit = function* () {
 		const dur = rand(4, 12);
-		this.setPose("sit", { head: { look: 1 } }, "sit");
+		const front = chance(0.75);
+		this.setPose(front ? "sitFront" : "sit", { head: { look: front ? 2 : 1 } }, "sit");
 		let e = 0, lookT = rand(1, 3);
 		while (e < dur) {
 			const dt = yield; e += dt * this.cfg.timeScale;
 			if (this.wakeRequest) break;
 			lookT -= dt;
 			if (lookT < 0) {
-				lookT = rand(1, 3.5);
+				lookT = rand(1.2, 3.5);
 				const r = Math.random();
 				if (r < 0.2) this.cat.facing *= -1;
-				const look = r < 0.45 ? 0 : r < 0.7 ? -1 : 1;
-				this.setPose("sit", { head: { look: look } }, "sit");
+				const look = r < 0.35 ? 0 : r < 0.55 ? -1 : r < 0.75 ? 1 : 2;
+				this.setPose(front ? "sitFront" : "sit", { head: { look: front ? look : (look === 2 ? 1 : look) } }, "sit");
 			}
 		}
 		if (chance(0.25)) yield* this.yawn();
 	};
 
 	E.yawn = function* () {
-		yield* this.wait(0.15, "sit", { head: { eyes: "half" } }, "sit");
-		yield* this.wait(1.1, "sit", { headDy: -1, head: { eyes: "closed", mouth: "yawn", ears: "flat" } }, "sit");
-		yield* this.wait(0.3, "sit", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(0.15, "sitFront", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(1.1, "sitFront", { headDy: -1, head: { eyes: "closed", mouth: "yawn", ears: "flat" } }, "sit");
+		yield* this.wait(0.3, "sitFront", { head: { eyes: "half" } }, "sit");
 	};
 
 	E.stretch = function* () {
@@ -982,7 +983,7 @@
 	};
 
 	E.bGroom = function* () {
-		this.setPose("sit", {}, "sit");
+		this.setPose("sitFront", {}, "sit");
 		yield* this.wait(0.4);
 		const rounds = Math.floor(rand(2, 5));
 		for (let r = 0; r < rounds; r++) {
@@ -990,18 +991,24 @@
 			const licks = Math.floor(rand(3, 7));
 			for (let i = 0; i < licks; i++) {
 				if (this.wakeRequest) return;
-				yield* this.wait(0.22, "sit", { paw: "lick", headDy: 1, head: { eyes: "closed", mouth: "tongue" } }, "sit");
-				yield* this.wait(0.2, "sit", { paw: "lick", headDy: 1, head: { eyes: "closed" } }, "sit");
+				yield* this.wait(0.22, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+				yield* this.wait(0.2, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed" } }, "sit");
 			}
-			// wipe the face
+			// wipe the face, head bobbing over the paw
 			for (let i = 0; i < 3; i++) {
-				yield* this.wait(0.25, "sit", { paw: "high", headDy: 1, head: { eyes: "closed", ears: "twitchR" } }, "sit");
-				yield* this.wait(0.25, "sit", { paw: "lick", headDy: 2, head: { eyes: "closed" } }, "sit");
+				yield* this.wait(0.25, "sitFront", { paw: "lick", headDy: 0, head: { eyes: "closed", ears: "twitchR" } }, "sit");
+				yield* this.wait(0.25, "sitFront", { paw: "lick", headDy: 2, head: { eyes: "closed" } }, "sit");
 			}
-			yield* this.wait(rand(0.4, 1.2), "sit", { head: { eyes: "half" } }, "sit");
+			// and the side of the body (side view)
+			if (chance(0.5)) {
+				yield* this.wait(0.3, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+				yield* this.wait(0.3, "sit", { headDy: 3, head: { eyes: "closed" } }, "sit");
+				yield* this.wait(0.3, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+			}
+			yield* this.wait(rand(0.4, 1.2), "sitFront", { paw: null, head: { eyes: "half" } }, "sit");
 			if (chance(0.3)) this.cat.facing *= -1;
 		}
-		yield* this.wait(rand(0.5, 1.5), "sit", { head: { eyes: "open" } }, "sit");
+		yield* this.wait(rand(0.5, 1.5), "sitFront", { head: { eyes: "open" } }, "sit");
 	};
 
 	E.bNap = function* () {
@@ -1024,7 +1031,7 @@
 			yield* this.goTo(spot.surf, spot.x, 13 * this.S);
 		}
 		// ritual: sit, yawn, circle, lie down
-		yield* this.wait(0.5, "sit", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(0.5, "sitFront", { head: { eyes: "half" } }, "sit");
 		if (chance(0.6)) yield* this.yawn();
 		for (let i = 0; i < 2; i++) {
 			yield* this.turn(-this.cat.facing);
@@ -1095,12 +1102,12 @@
 
 	E.bPetted = function* () {
 		this.emote("heart");
-		yield* this.wait(0.15, "sit", { head: { eyes: "happy" } }, "up");
+		yield* this.wait(0.15, "sitFront", { head: { eyes: "happy" } }, "up");
 		for (let i = 0; i < 4; i++) {
 			if (i % 2 === 0) this.emote(i === 0 ? "note" : "heart");
-			yield* this.wait(0.6, "sit", { head: { eyes: "happy", ears: i % 2 ? "twitchL" : "up" } }, "up");
+			yield* this.wait(0.6, "sitFront", { head: { eyes: "happy", ears: i % 2 ? "twitchL" : "up" } }, "up");
 		}
-		if (chance(0.5)) yield* this.wait(1.2, "sit", { head: { eyes: "half" } }, "sit");
+		if (chance(0.5)) yield* this.wait(1.2, "sitFront", { head: { eyes: "half" } }, "sit");
 	};
 
 	// -------------------------------------------------------------- hunting
