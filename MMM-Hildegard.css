@@ -107,3 +107,12 @@ html.hildegard-touch body {
 	-webkit-user-select: none;
 	user-select: none;
 }
+
+.hildegard-tree > * { position: absolute; left: 0; top: 0; }
+.hildegard-pompom-line {
+	width: 2px;
+	margin-left: -1px;
+	background: #cfcfcf;
+	transform-origin: 50% 0;
+	will-change: transform;
+}

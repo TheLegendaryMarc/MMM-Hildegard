@@ -52,6 +52,10 @@
 		toyBox: true,             // touch buttons to drop toys
 		toyBoxPosition: "bottom_right",
 		autoToys: true,           // she sometimes finds toys on her own
+		randomToys: true,         // toys get tossed in at random times
+		randomToyInterval: [5, 20], // minutes between random toys (min, max)
+		randomToyTypes: ["ball", "mouse", "laser", "butterfly", "treat"],
+		catTree: false,           // true or { side: "left"|"right", x: px, height: 0.45 }
 		rod: true,                // touch & drag anywhere = fishing rod
 		rodLength: 150,
 		rodLinger: 5,             // seconds the rod stays after you let go
@@ -218,6 +222,11 @@
 		root.className = "hildegard-layer";
 		root.style.zIndex = cfg.zIndex;
 
+		// the cat tree sits behind her
+		this.treeHost = document.createElement("div");
+		this.treeHost.className = "hildegard-tree";
+		root.appendChild(this.treeHost);
+
 		this.catEl = makeCanvas(SP.GW * S, SP.GH * S);
 		this.catEl.className = "hildegard-cat";
 		this.catCtx = this.catEl.getContext("2d");
@@ -293,6 +302,105 @@
 			this.rodSvg.setAttribute("width", this.W);
 			this.rodSvg.setAttribute("height", this.H);
 		}
+		if (this.treeHost) this.layoutTree();
+	};
+
+	// ------------------------------------------------------------- cat tree
+
+	E.layoutTree = function () {
+		const S = this.S;
+		let tc = this.cfg.catTree;
+		this.treeHost.innerHTML = "";
+		this.tree = null;
+		if (!tc) return;
+		if (tc === true) tc = {};
+		const side = tc.side === "right" ? "right" : "left";
+		const dir = side === "left" ? 1 : -1; // platforms reach toward the middle
+		const X = tc.x != null ? tc.x : (side === "left" ? 36 * S : this.W - 36 * S);
+		const F = this.floorY;
+		let H = tc.height != null ? tc.height : 0.45;
+		if (H <= 1) H *= this.H;
+		H = Math.max(90 * S, Math.min(H, this.H - 30 * S));
+		const span = function (a, b) { return dir > 0 ? [X + a, X + b] : [X - b, X - a]; };
+		const p1 = span(-4 * S, 28 * S), p2 = span(-34 * S, 4 * S), p3 = span(-16 * S, 16 * S);
+		const plats = [
+			{ id: "tree:1", y: Math.round(F - 0.34 * H), x1: p1[0], x2: p1[1] },
+			{ id: "tree:2", y: Math.round(F - 0.67 * H), x1: p2[0], x2: p2[1] },
+			{ id: "tree:3", y: Math.round(F - H), x1: p3[0], x2: p3[1], bed: true }
+		];
+		const L = 0.22 * H;
+		const ax = X + dir * 13 * S, ay = F - H + 5 * S;
+		this.tree = { X: X, F: F, H: H, dir: dir, plats: plats, pompom: { kind: "pompom", ax: ax, ay: ay, L: L, th: 0, om: 0, x: ax, y: ay + L, dead: false } };
+		const self = this, pp = this.tree.pompom;
+		pp.onCatch = function (cat) { pp.om += cat.cat.facing * rand(2.5, 4.5); if (chance(0.25)) cat.emote("note"); };
+
+		// draw it once, in pixel blocks of size S
+		const left = Math.min(p1[0], p2[0], p3[0], X - 20 * S) - 2 * S;
+		const right = Math.max(p1[1], p2[1], p3[1], X + 20 * S) + 2 * S;
+		const top = F - H - 8 * S;
+		const cv = makeCanvas(Math.ceil(right - left), Math.ceil(F - top + S));
+		const g = cv.getContext("2d");
+		const R = function (x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x - left), Math.round(y - top), Math.round(w), Math.round(h)); };
+		const post = function (cx, y1, y2) {
+			R(cx - 3 * S - 1, y1, 6 * S + 2, y2 - y1, "#5a4630");
+			for (let y = y1; y < y2; y += S) R(cx - 3 * S, y, 6 * S, S, Math.floor((y - y1) / S) % 2 ? "#c7a86e" : "#e0c890");
+			R(cx - 3 * S, y1, S, y2 - y1, "rgba(0,0,0,0.18)");
+		};
+		const plush = function (p, h) {
+			R(p.x1 - 1, p.y - 1, p.x2 - p.x1 + 2, h + 2, "#3b2f52");
+			R(p.x1, p.y, p.x2 - p.x1, h, "#7a66a8");
+			R(p.x1, p.y, p.x2 - p.x1, S, "#9a88c6");
+			R(p.x1, p.y + h - S, p.x2 - p.x1, S, "#5a4a80");
+		};
+		// base
+		R(X - 22 * S - 1, F - 3 * S - 1, 44 * S + 2, 3 * S + 1, "#3b2f52");
+		R(X - 22 * S, F - 3 * S, 44 * S, 3 * S, "#7a66a8");
+		R(X - 22 * S, F - 3 * S, 44 * S, S, "#9a88c6");
+		// posts: main post to the top, a second one holding platform 1
+		post(X, F - H + 4 * S, F - 3 * S);
+		post(X + dir * 22 * S, plats[0].y + 4 * S, F - 3 * S);
+		plush(plats[0], 4 * S);
+		plush(plats[1], 4 * S);
+		plush(plats[2], 4 * S);
+		// a cozy rim on the top bed
+		const b = plats[2];
+		R(b.x1 - 1, b.y - 3 * S - 1, 3 * S + 2, 3 * S + 1, "#3b2f52"); R(b.x1, b.y - 3 * S, 3 * S, 3 * S, "#8e7bbd");
+		R(b.x2 - 3 * S - 1, b.y - 3 * S - 1, 3 * S + 2, 3 * S + 1, "#3b2f52"); R(b.x2 - 3 * S, b.y - 3 * S, 3 * S, 3 * S, "#8e7bbd");
+		// a little hole in the second post's box? keep it simple: a hideout box on the base
+		cv.className = "hildegard-sprite";
+		cv.style.transform = "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
+		this.treeHost.appendChild(cv);
+
+		// the dangling pompom
+		pp.lineEl = document.createElement("div");
+		pp.lineEl.className = "hildegard-pompom-line";
+		pp.lineEl.style.height = Math.round(L) + "px";
+		pp.ballEl = pixelArt([".HhH.", "HhHHH", "HHHhH", "HhHHH", ".HHH."], TOY_PAL, S);
+		pp.ballEl.className = "hildegard-sprite";
+		this.treeHost.appendChild(pp.lineEl);
+		this.treeHost.appendChild(pp.ballEl);
+		if (this.surfaces) this.refreshSurfaces();
+	};
+
+	E.updateTree = function (dt) {
+		const t = this.tree;
+		if (!t) return;
+		const p = t.pompom, g = 1800 * this.S / 4;
+		p.om += (-(g / p.L) * Math.sin(p.th) - 0.7 * p.om) * dt;
+		p.om += (Math.random() - 0.5) * dt * 0.6; // a draft in the room
+		p.th += p.om * dt;
+		p.th = clamp(p.th, -1.3, 1.3);
+		p.x = p.ax + Math.sin(p.th) * p.L;
+		p.y = p.ay + Math.cos(p.th) * p.L;
+	};
+
+	E.renderTree = function () {
+		const t = this.tree;
+		if (!t) return;
+		const p = t.pompom;
+		p.lineEl.style.transform = "translate3d(" + Math.round(p.ax) + "px," + Math.round(p.ay) + "px,0) rotate(" + (-p.th * 57.3).toFixed(1) + "deg)";
+		const w = p.ballEl.width;
+		p.ballEl.style.transform = "translate3d(" + Math.round(p.x - w / 2) + "px," + Math.round(p.y - w / 3) + "px,0)";
 	};
 
 	// ------------------------------------------------------------- surfaces
@@ -347,6 +455,12 @@
 				surfaces[id] = { id: id, el: r.id, x1: iv[0], x2: iv[1], y: r.top, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
 			});
 		});
+		if (this.tree) {
+			const S2 = this.S;
+			this.tree.plats.forEach(function (p) {
+				surfaces[p.id] = { id: p.id, el: p.id, tree: true, x1: p.x1, x2: p.x2, y: p.y, left: p.x1, right: p.x2, top: p.y, bottom: p.y + 4 * S2 };
+			});
+		}
 		this.surfaces = surfaces;
 		this.rects = rects;
 		if (this.cfg.debug) this.drawDebug();
@@ -465,6 +579,8 @@
 
 		this.updateRod(dt);
 		this.updateToys(dt);
+		this.updateTree(dt);
+		this.updateRandomToys(ldt);
 		this.updateEmotes(dt);
 
 		// interrupts happen only with four paws on the ground
@@ -526,7 +642,11 @@
 
 	E.updateFace = function (dt) {
 		this.blinkT -= dt;
-		if (this.blinkT < -0.14) this.blinkT = rand(2.5, 6);
+		if (this.blinkT < -0.14) {
+			// sometimes a quick double blink, otherwise an irregular pause
+			this.blinkT = this._dbl ? rand(0.15, 0.3) : rand(2, 7.5);
+			this._dbl = !this._dbl && chance(0.2);
+		}
 		this.earT -= dt;
 		if (this.earT < -0.18) this.earT = rand(3, 12);
 		this.twitchT -= dt;
@@ -536,11 +656,18 @@
 
 	E.updateTail = function (dt) {
 		const m = this.tailMood || TAIL.sit;
+		// the tail's mood drifts a little, so its sway never repeats exactly
+		const tv = this.tv || (this.tv = { amp: 1, freq: 1, ang: 0, ta: 1, tf: 1, tg: 0, next: 0 });
+		tv.next -= dt;
+		if (tv.next <= 0) { tv.next = rand(3, 9); tv.ta = rand(0.55, 1.5); tv.tf = rand(0.7, 1.35); tv.tg = rand(-0.18, 0.18); }
+		const kv = Math.min(1, dt * 0.8);
+		tv.amp = lerp(tv.amp, tv.ta, kv); tv.freq = lerp(tv.freq, tv.tf, kv); tv.ang = lerp(tv.ang, tv.tg, kv);
+		this.tailPh = (this.tailPh || 0) + dt * m.freq * tv.freq * TAU;
 		const k = Math.min(1, dt * 5);
-		this.tail.angle = lerp(this.tail.angle, m.angle, k);
+		this.tail.angle = lerp(this.tail.angle, m.angle + tv.ang, k);
 		this.tail.curl = lerp(this.tail.curl, m.curl, k);
 		const flick = Math.sin(this.twitch * Math.PI * 3) * this.twitch * 1.2;
-		this.tail.sway = m.amp * Math.sin(this.t * m.freq * TAU) + flick;
+		this.tail.sway = m.amp * tv.amp * Math.sin(this.tailPh) + flick;
 	};
 
 	// ------------------------------------------------------------- render
@@ -573,6 +700,7 @@
 		this.catEl.style.transform = "translate3d(" + px + "px," + py + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (c.facing * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
 		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x) + "px," + Math.round(c.y + 2 * S) + "px,0) translateX(-50%)";
 		this.renderToys();
+		this.renderTree();
 		this.renderRod();
 	};
 
@@ -593,6 +721,7 @@
 				explore: 0.6 + 2.6 * a,
 				zoomies: 3.2 * a * a * a,
 				away: 0.35,
+				tree: this.tree ? 0.8 + 3.2 * a : 0,
 				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
 				play: toy ? 3 + 9 * a : 0
 			};
@@ -608,6 +737,7 @@
 			else if (choice === "explore") yield* this.bExplore();
 			else if (choice === "zoomies") yield* this.bZoomies();
 			else if (choice === "away") yield* this.bAway();
+			else if (choice === "tree") yield* this.bTree();
 			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
 			else if (choice === "play") yield* this.bPlay(toy);
 			yield;
@@ -633,6 +763,7 @@
 		const c = this.cat, S = this.S;
 		speed = speed || 15 * S;
 		const run = speed > 32 * S;
+		this.stride = rand(0.9, 1.12);
 		let stuck = 0;
 		while (true) {
 			const s = this.surf();
@@ -645,7 +776,7 @@
 			const step = Math.min(Math.abs(dx), speed * dt);
 			c.x += c.facing * step;
 			c.y = s.y;
-			c.phase += step / ((run ? 26 : 17) * S) * TAU;
+			c.phase += step / ((run ? 26 : 17) * S * (this.stride || 1)) * TAU;
 			this.setPose(run ? "run" : (pose || "walk"), { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
 			if ((stuck += dt) > 30) return false;
 		}
@@ -691,7 +822,9 @@
 			if (Math.abs(x2 - x0) > 1) c.facing = x2 > x0 ? 1 : -1;
 			const vx = (c.x - prevX) * c.facing, vy = c.y - prevY;
 			prevX = c.x; prevY = c.y;
-			c.tilt = clamp(Math.atan2(vy, Math.max(1, Math.abs(vx) + 0.5)) * 57.3 * 0.5, -28, 28) * c.facing;
+			// lean into the arc; straight-up leaps stay upright
+			const lean = Math.min(1, Math.abs(x2 - x0) / (24 * S));
+			c.tilt = clamp(Math.atan2(vy, Math.max(1, Math.abs(vx) + 0.5)) * 57.3 * 0.5, -28, 28) * c.facing * lean;
 			if (opts.onFlight) opts.onFlight(t);
 			this.setPose("jump", { phase: t < 0.5 ? "up" : "down", head: opts.head || { eyes: "wide" } }, "back");
 		}
@@ -949,129 +1082,229 @@
 		yield* this.bEnter();
 	};
 
+	// Sitting has many small variations so it never looks like a loop.
 	E.bSit = function* () {
-		const dur = rand(4, 12);
-		const front = chance(0.75);
-		this.setPose(front ? "sitFront" : "sit", { head: { look: front ? 2 : 1 } }, "sit");
-		let e = 0, lookT = rand(1, 3);
+		const ts = this.cfg.timeScale;
+		const dur = rand(4, 15);
+		const style = weighted({ front: 5, side: 2, loaf: 1.2 });
+		const pose = style === "front" ? "sitFront" : style === "side" ? "sit" : "loaf";
+		let look = style === "front" ? 2 : 1;
+		const self = this;
+		const set = function () { self.setPose(pose, { head: { look: look } }, "sit"); };
+		set();
+		let e = 0, next = rand(0.8, 3);
 		while (e < dur) {
-			const dt = yield; e += dt * this.cfg.timeScale;
+			const dt = yield; e += dt * ts;
 			if (this.wakeRequest) break;
-			lookT -= dt;
-			if (lookT < 0) {
-				lookT = rand(1.2, 3.5);
-				const r = Math.random();
-				if (r < 0.2) this.cat.facing *= -1;
-				const look = r < 0.35 ? 0 : r < 0.55 ? -1 : r < 0.75 ? 1 : 2;
-				this.setPose(front ? "sitFront" : "sit", { head: { look: front ? look : (look === 2 ? 1 : look) } }, "sit");
+			next -= dt;
+			if (next > 0) continue;
+			next = rand(1, 4.5);
+			const act = weighted({
+				look: 5, turn: 1, slowBlink: 1.2, nothing: 2,
+				chestLick: style === "front" ? 0.8 : 0,
+				earScratch: style !== "loaf" ? 0.6 : 0,
+				knead: style === "front" ? 0.4 : 0
+			});
+			if (act === "look") {
+				look = pick(style === "front" ? [0, -1, 1, 2, 2] : [0, -1, 1, 1]);
+				set();
+			} else if (act === "turn") {
+				this.cat.facing *= -1;
+			} else if (act === "slowBlink") {
+				yield* this.wait(rand(0.3, 0.6), pose, { head: { eyes: "half", look: look } }, "sit");
+				yield* this.wait(rand(0.5, 1.4), pose, { head: { eyes: "closed", look: look } }, "sit");
+				yield* this.wait(rand(0.3, 0.6), pose, { head: { eyes: "half", look: look } }, "sit");
+				set();
+			} else if (act === "chestLick") {
+				const n = Math.floor(rand(2, 6)), sp = rand(0.12, 0.2);
+				for (let i = 0; i < n; i++) {
+					yield* this.wait(sp, "sitFront", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+					yield* this.wait(sp, "sitFront", { headDy: 1, head: { eyes: "closed" } }, "sit");
+				}
+				set();
+			} else if (act === "earScratch") {
+				yield* this.earScratch();
+				set();
+			} else if (act === "knead") {
+				yield* this.knead(rand(1.5, 3.5));
+				set();
 			}
 		}
 		if (chance(0.25)) yield* this.yawn();
 	};
 
+	E.earScratch = function* () {
+		const n = Math.floor(rand(6, 16)), sp = rand(0.05, 0.09);
+		for (let i = 0; i < n; i++) yield* this.wait(sp, "earScratch", { frame: i % 2, head: { eyes: chance(0.8) ? "closed" : "half", ears: i % 2 ? "twitchL" : "up" } }, "sit");
+		if (chance(0.5)) yield* this.wait(rand(0.2, 0.5), "sit", { head: { eyes: "half" } }, "sit");
+	};
+
+	// "Milchtritt": treading with the front paws, eyes happy.
+	E.knead = function* (sec) {
+		const sp = rand(0.22, 0.4), eyes = chance(0.6) ? "happy" : "half";
+		let e = 0, i = 0;
+		while (e < sec) {
+			yield* this.wait(sp, "sitFront", { paw: i % 2 ? "kneadL" : "kneadR", head: { eyes: eyes } }, "up");
+			e += sp; i++;
+			if (i % 4 === 0 && chance(0.4)) this.emote("note");
+		}
+	};
+
 	E.yawn = function* () {
-		yield* this.wait(0.15, "sitFront", { head: { eyes: "half" } }, "sit");
-		yield* this.wait(1.1, "sitFront", { headDy: -1, head: { eyes: "closed", mouth: "yawn", ears: "flat" } }, "sit");
-		yield* this.wait(0.3, "sitFront", { head: { eyes: "half" } }, "sit");
+		const front = chance(0.75);
+		const pose = front ? "sitFront" : "sit";
+		const big = chance(0.6);
+		yield* this.wait(rand(0.1, 0.25), pose, { head: { eyes: "half" } }, "sit");
+		yield* this.wait(rand(0.8, 1.6), pose, { headDy: big ? -1 : 0, head: { eyes: "closed", mouth: "yawn", ears: big ? "flat" : "up" } }, "sit");
+		if (chance(0.15)) yield* this.wait(rand(0.4, 0.7), pose, { head: { eyes: "closed", mouth: "tongue" } }, "sit"); // little lip lick
+		yield* this.wait(rand(0.2, 0.5), pose, { head: { eyes: "half" } }, "sit");
 	};
 
 	E.stretch = function* () {
-		yield* this.wait(0.3, "stand", {}, "up");
-		this.cat.sx = 1.06;
-		yield* this.wait(1.5, "stretch", { head: { eyes: "closed", mouth: chance(0.5) ? "yawn" : "closed" } }, "up");
-		yield* this.wait(0.3, "stand", {}, "up");
+		const kind = weighted({ bow: 3, arch: 1.4, both: 1 });
+		yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
+		if (kind !== "arch") {
+			this.cat.sx = 1.06;
+			yield* this.wait(rand(0.9, 2), "stretch", { head: { eyes: "closed", mouth: chance(0.5) ? "yawn" : "closed" } }, "up");
+			yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
+		}
+		if (kind !== "bow") {
+			this.cat.sy = 1.05;
+			yield* this.wait(rand(0.8, 1.6), "arch", { head: { eyes: chance(0.5) ? "closed" : "half" } }, "puff");
+			yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
+		}
 	};
 
+	// Grooming: a random sequence of washing moves, each at its own tempo.
 	E.bGroom = function* () {
-		this.setPose("sitFront", {}, "sit");
-		yield* this.wait(0.4);
-		const rounds = Math.floor(rand(2, 5));
+		yield* this.wait(rand(0.2, 0.6), "sitFront", {}, "sit");
+		const tempo = rand(0.8, 1.25);
+		const rounds = Math.floor(rand(2, 6));
 		for (let r = 0; r < rounds; r++) {
-			// lick the paw a few times
-			const licks = Math.floor(rand(3, 7));
-			for (let i = 0; i < licks; i++) {
-				if (this.wakeRequest) return;
-				yield* this.wait(0.22, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed", mouth: "tongue" } }, "sit");
-				yield* this.wait(0.2, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed" } }, "sit");
+			if (this.wakeRequest) return;
+			const move = weighted({ pawFace: 3, chest: 1.6, side: 1.4, ear: 1.1, pause: 1 });
+			if (move === "pawFace") {
+				const licks = Math.floor(rand(2, 7));
+				for (let i = 0; i < licks; i++) {
+					yield* this.wait(0.22 * tempo, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+					yield* this.wait(0.2 * tempo, "sitFront", { paw: "lick", headDy: 1, head: { eyes: "closed" } }, "sit");
+				}
+				const wipes = Math.floor(rand(1, 5));
+				for (let i = 0; i < wipes; i++) {
+					yield* this.wait(0.25 * tempo, "sitFront", { paw: "lick", headDy: 0, head: { eyes: "closed", ears: chance(0.5) ? "twitchR" : "twitchL" } }, "sit");
+					yield* this.wait(0.25 * tempo, "sitFront", { paw: "lick", headDy: 2, head: { eyes: "closed" } }, "sit");
+				}
+			} else if (move === "chest") {
+				const n = Math.floor(rand(3, 7));
+				for (let i = 0; i < n; i++) {
+					yield* this.wait(0.16 * tempo, "sitFront", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+					yield* this.wait(0.16 * tempo, "sitFront", { headDy: 1, head: { eyes: "closed" } }, "sit");
+				}
+			} else if (move === "side") {
+				const n = Math.floor(rand(2, 5));
+				for (let i = 0; i < n; i++) {
+					yield* this.wait(0.3 * tempo, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
+					yield* this.wait(0.3 * tempo, "sit", { headDy: 3, head: { eyes: "closed" } }, "sit");
+				}
+			} else if (move === "ear") {
+				yield* this.earScratch();
+			} else {
+				yield* this.wait(rand(0.5, 1.8), "sitFront", { head: { eyes: pick(["half", "open"]), look: pick([0, 1, 2]) } }, "sit");
 			}
-			// wipe the face, head bobbing over the paw
-			for (let i = 0; i < 3; i++) {
-				yield* this.wait(0.25, "sitFront", { paw: "lick", headDy: 0, head: { eyes: "closed", ears: "twitchR" } }, "sit");
-				yield* this.wait(0.25, "sitFront", { paw: "lick", headDy: 2, head: { eyes: "closed" } }, "sit");
-			}
-			// and the side of the body (side view)
-			if (chance(0.5)) {
-				yield* this.wait(0.3, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
-				yield* this.wait(0.3, "sit", { headDy: 3, head: { eyes: "closed" } }, "sit");
-				yield* this.wait(0.3, "sit", { headDy: 2, head: { eyes: "closed", mouth: "tongue" } }, "sit");
-			}
-			yield* this.wait(rand(0.4, 1.2), "sitFront", { paw: null, head: { eyes: "half" } }, "sit");
-			if (chance(0.3)) this.cat.facing *= -1;
+			if (chance(0.25)) this.cat.facing *= -1;
 		}
-		yield* this.wait(rand(0.5, 1.5), "sitFront", { head: { eyes: "open" } }, "sit");
+		yield* this.wait(rand(0.4, 1.5), "sitFront", { head: { eyes: "open" } }, "sit");
 	};
 
 	E.bNap = function* () {
-		yield* this.wait(0.3, "sit", {}, "sit");
-		const dur = rand(10, 40) * this.cfg.sleepiness;
-		let e = 0, br = 0;
+		yield* this.wait(rand(0.2, 0.6), "sitFront", {}, "sit");
+		const dur = rand(10, 45) * this.cfg.sleepiness;
+		const cycle = rand(6, 12);
+		let e = 0;
 		while (e < dur && !this.wakeRequest) {
-			const dt = yield; e += dt * this.cfg.timeScale; br += dt;
-			const eyes = (e % 9) < 6 ? "closed" : "half";
+			const dt = yield; e += dt * this.cfg.timeScale;
+			const eyes = (e % cycle) < cycle * 0.7 ? "closed" : "half";
 			this.setPose("loaf", { head: { eyes: eyes } }, "sit");
 		}
 		this.wakeRequest = false;
-		yield* this.wait(0.6, "loaf", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(rand(0.4, 1), "loaf", { head: { eyes: "half" } }, "sit");
 	};
 
 	E.bSleep = function* (here) {
 		const a = this.activity();
 		if (!here) {
-			const spot = this.randomSpot(0.7);
+			const spot = this.tree && chance(0.4) ? { surf: "tree:3", x: this.tree.X } : this.randomSpot(0.7);
 			yield* this.goTo(spot.surf, spot.x, 13 * this.S);
 		}
-		// ritual: sit, yawn, circle, lie down
-		yield* this.wait(0.5, "sitFront", { head: { eyes: "half" } }, "sit");
+		// ritual, a little different every time
+		yield* this.wait(rand(0.3, 0.8), "sitFront", { head: { eyes: "half" } }, "sit");
 		if (chance(0.6)) yield* this.yawn();
-		for (let i = 0; i < 2; i++) {
+		if (chance(0.4)) yield* this.knead(rand(1.5, 4));
+		const turns = Math.floor(rand(1, 4));
+		for (let i = 0; i < turns; i++) {
 			yield* this.turn(-this.cat.facing);
-			yield* this.wait(0.25, "stand", { head: { eyes: "half" } }, "up");
+			yield* this.wait(rand(0.15, 0.35), "stand", { head: { eyes: "half" } }, "up");
 		}
-		yield* this.wait(1.2, "loaf", { head: { eyes: "half" } }, "sit");
-		yield* this.wait(0.6, "loaf", { head: { eyes: "closed" } }, "sit");
+		yield* this.wait(rand(0.8, 1.6), "loaf", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(rand(0.3, 0.8), "loaf", { head: { eyes: "closed" } }, "sit");
 
 		const minutes = lerp(14, 2, a) * rand(0.5, 1.4) * this.cfg.sleepiness;
 		const dur = minutes * 60;
-		let e = 0, br = 0, zz = 0;
+		let pos = weighted({ curl: 3, sprawl: 1.5, loaf: 0.7 });
+		let e = 0, br = 0, zz = 0, shift = rand(40, 140);
+		const breathT = rand(1.5, 2.1);
 		this.sleeping = true;
 		while (e < dur) {
 			const dt = yield;
 			e += dt * this.cfg.timeScale; br += dt; zz += dt;
 			if (this.wakeRequest) break;
-			this.setPose("curl", { breath: Math.floor(br / 1.7) % 2, head: { eyes: "closed", ears: this.earT < 0 ? "twitchR" : "up" } }, "sit");
-			if (zz > 3.2) { zz = 0; this.emote("zzz"); }
+			shift -= dt * this.cfg.timeScale;
+			if (shift < 0) {
+				// turn over in her sleep
+				shift = rand(40, 160);
+				yield* this.wait(rand(0.4, 0.9), "loaf", { head: { eyes: "closed" } }, "sit");
+				if (chance(0.5)) this.cat.facing *= -1;
+				pos = weighted({ curl: 3, sprawl: 2, loaf: 0.5 });
+			}
+			const breath = Math.floor(br / breathT) % 2;
+			const head = { eyes: "closed", ears: this.earT < 0 ? "twitchR" : "up" };
+			if (pos === "curl") this.setPose("curl", { breath: breath, head: head }, "sit");
+			else if (pos === "sprawl") this.setPose("sprawl", { breath: breath, head: head }, "sit");
+			else this.setPose("loaf", { head: head }, "sit");
+			if (zz > rand(2.8, 4.5)) { zz = 0; this.emote("zzz"); }
 		}
 		this.sleeping = false;
 		this.wakeRequest = false;
-		// waking up slowly
-		yield* this.wait(1.2, "loaf", { head: { eyes: "half" } }, "sit");
-		yield* this.wait(0.4, "loaf", { head: { eyes: "open" } }, "sit");
-		if (chance(0.8)) yield* this.stretch();
-		yield* this.yawn();
-		if (chance(0.5)) yield* this.bGroom();
+		// waking up slowly, in a different order each time
+		yield* this.wait(rand(0.8, 1.6), "loaf", { head: { eyes: "half" } }, "sit");
+		yield* this.wait(rand(0.2, 0.6), "loaf", { head: { eyes: "open" } }, "sit");
+		const wake = [];
+		if (chance(0.8)) wake.push("stretch");
+		if (chance(0.7)) wake.push("yawn");
+		if (chance(0.4)) wake.push("groom");
+		if (chance(0.5)) wake.reverse();
+		for (let i = 0; i < wake.length; i++) {
+			if (wake[i] === "stretch") yield* this.stretch();
+			else if (wake[i] === "yawn") yield* this.yawn();
+			else yield* this.bGroom();
+		}
 	};
 
 	E.bWander = function* () {
-		const n = Math.floor(rand(1, 4));
+		const n = Math.floor(rand(1, 5));
 		for (let i = 0; i < n; i++) {
 			const s = this.surf(), r = this.surfRange(s);
 			const x = clamp(this.cat.x + rand(-1, 1) * this.W * 0.4, r[0], r[1]);
-			if (!(yield* this.walkTo(x, rand(12, 17) * this.S))) break;
-			if (chance(0.5)) yield* this.wait(rand(0.8, 2.5), "stand", { head: { look: chance(0.3) ? 0 : 1 } }, "up");
-			else if (chance(0.4)) yield* this.wait(rand(1.5, 4), "sit", {}, "sit");
+			const gait = weighted({ stroll: 3, walk: 3, trot: 1 });
+			const speed = gait === "stroll" ? rand(9, 12) : gait === "walk" ? rand(12, 17) : rand(20, 27);
+			if (!(yield* this.walkTo(x, speed * this.S))) break;
+			const stop = weighted({ look: 2, sniff: 1.5, sit: 1.2, lookBack: 1, none: 1.5 });
+			if (stop === "look") yield* this.wait(rand(0.6, 2.5), "stand", { head: { look: pick([0, 1, 1]) } }, "up");
+			else if (stop === "sniff") yield* this.wait(rand(0.8, 2.2), "eat", { head: { eyes: "half" } }, "relaxed");
+			else if (stop === "sit") yield* this.wait(rand(1.5, 4), pick(["sit", "sitFront"]), {}, "sit");
+			else if (stop === "lookBack") { yield* this.wait(rand(0.3, 0.7), "stand", { head: { look: -1 } }, "up"); if (chance(0.5)) this.cat.facing *= -1; }
 		}
 		if (this.surf().floor === false && chance(0.3)) {
-			// hop down again sometimes
 			yield* this.goTo("floor", rand(this.W * 0.2, this.W * 0.8), 15 * this.S);
 		}
 	};
@@ -1098,6 +1331,64 @@
 		}
 		yield* this.wait(rand(1, 2), "sit", { head: { eyes: "wide" } }, "puff");
 		if (chance(0.6)) yield* this.bGroom();
+	};
+
+	// Playing and romping on the cat tree.
+	E.bTree = function* () {
+		const t = this.tree, S = this.S;
+		if (!t) return;
+		const n = Math.floor(rand(2, 6));
+		for (let i = 0; i < n && this.tree; i++) {
+			const a = this.activity();
+			const act = weighted({ scratch: 3, climb: 2.5, pompom: 0.6 + 2.6 * a, romp: 0.2 + 2.4 * a * a, lounge: 0.4 + 1.4 * (1 - a) });
+			this.doing = "tree " + act;
+			if (act === "scratch") yield* this.scratchPost();
+			else if (act === "climb") {
+				const p = pick(t.plats);
+				if (yield* this.goTo(p.id, rand(p.x1 + 10 * S, p.x2 - 10 * S), rand(14, 22) * S)) {
+					yield* this.wait(rand(1, 4), pick(["stand", "sit", "sitFront"]), { head: { look: pick([0, 1, -1]) } }, "up");
+				}
+			} else if (act === "pompom") {
+				t.pompom.maxTime = rand(6, 15);
+				this.emote("bang");
+				yield* this.hunt(t.pompom);
+			} else if (act === "romp") {
+				const hops = Math.floor(rand(4, 9));
+				for (let h = 0; h < hops; h++) {
+					const ids = t.plats.map(function (p) { return p.id; }).concat(["floor"]);
+					let id = pick(ids);
+					if (id === this.cat.surf) id = pick(ids);
+					const s = this.surfaces[id];
+					const x = id === "floor" ? t.X + rand(-30, 30) * S : rand(s.x1 + 9 * S, s.x2 - 9 * S);
+					yield* this.goTo(id, x, rand(40, 60) * S);
+					if (chance(0.3)) yield* this.wait(rand(0.2, 0.6), "crouch", { wiggle: 1, head: { eyes: "wide", ears: "flat" } }, "zoom");
+					if (chance(0.2) && this.cat.surf === "tree:1") { t.pompom.maxTime = rand(2, 4); yield* this.hunt(t.pompom); }
+				}
+				yield* this.wait(rand(0.6, 1.5), "sitFront", { head: { eyes: "wide" } }, "puff");
+			} else {
+				if (yield* this.goTo("tree:3", t.X + rand(-4, 4) * S, 15 * S)) {
+					if (chance(0.5)) yield* this.bNap();
+					else yield* this.wait(rand(4, 10), "loaf", { head: { eyes: "half" } }, "sit");
+				}
+			}
+		}
+	};
+
+	E.scratchPost = function* () {
+		const t = this.tree, S = this.S;
+		const side = this.cat.x < t.X ? -1 : 1;
+		const standX = t.X + side * 10 * S;
+		if (!(yield* this.goTo("floor", standX, 15 * S))) return;
+		this.cat.x = standX;
+		this.cat.facing = -side;
+		const dur = rand(1.5, 4.5), sp = rand(0.1, 0.18);
+		let e = 0, i = 0;
+		while (e < dur) {
+			yield* this.wait(sp, "scratch", { frame: i % 2, head: { eyes: chance(0.85) ? "half" : "closed" } }, "relaxed");
+			e += sp; i++;
+			if (chance(0.06)) yield* this.wait(rand(0.3, 0.8), "scratch", { frame: i % 2, head: { eyes: "open", look: -1 } }, "relaxed");
+		}
+		yield* this.wait(rand(0.3, 0.7), "stand", {}, "up");
 	};
 
 	E.bPetted = function* () {
@@ -1134,7 +1425,7 @@
 	E.hunt = function* (target) {
 		const S = this.S, c = this.cat, J = this.J;
 		let giveUp = 0;
-		const until = this.t + (target.kind === "lure" ? 9999 : rand(25, 60));
+		const until = this.t + (target.maxTime || (target.kind === "lure" ? 9999 : rand(25, 60)));
 		while (!target.dead && this.t < until) {
 			yield; // every round costs at least one frame
 			const s = this.surf();
@@ -1231,7 +1522,7 @@
 		const S = this.S, c = this.cat;
 		const hx = c.x + c.facing * 10 * S, hy = c.y - 10 * S; // her paws/face
 		const d = Math.hypot(target.x - hx, target.y - hy);
-		const reach = (target.kind === "lure" || target.kind === "butterfly") ? 16 * S : 14 * S;
+		const reach = (target.kind === "lure" || target.kind === "butterfly" || target.kind === "pompom") ? 16 * S : 14 * S;
 		if (d > reach && Math.abs(target.x - c.x) > 12 * S) return false;
 		if (d > reach * 1.6) return false;
 		if (target.onCatch) target.onCatch(this);
@@ -1305,6 +1596,21 @@
 			this.interrupt(this.bPlay(toy), "play " + type);
 		}
 		return toy;
+	};
+
+	// Toys tossed in at random times, if enabled in the config.
+	E.updateRandomToys = function (ldt) {
+		const cfg = this.cfg;
+		if (!cfg.randomToys) return;
+		const iv = cfg.randomToyInterval || [5, 20];
+		if (this.nextToyIn == null) this.nextToyIn = rand(iv[0], iv[1]) * 60 * 0.5; // the first one comes a bit sooner
+		this.nextToyIn -= ldt;
+		if (this.nextToyIn > 0) return;
+		this.nextToyIn = rand(iv[0], iv[1]) * 60;
+		const types = (cfg.randomToyTypes && cfg.randomToyTypes.length) ? cfg.randomToyTypes : ["ball"];
+		const toy = this.spawnToy(pick(types));
+		// whether she cares right now depends on the time of day
+		if (toy && !this.sleeping && !this.away && chance(0.35 + 0.6 * this.activity())) this.interrupt(this.bPlay(toy), "play " + toy.kind);
 	};
 
 	E.removeToy = function (t) {

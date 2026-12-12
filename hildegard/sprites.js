@@ -224,7 +224,13 @@
 		// far legs first (shaded)
 		g.leg(9, legTop, 23 - ph[1].lift, ph[1].dx, "w", true);
 		g.leg(22, legTop, 23 - ph[2].lift, ph[2].dx, "w", true);
-		g.stamp(BODY, 5, by);
+		if (o.arch) {
+			// arched back: the middle of the body rises
+			for (let c = 0; c < 20; c++) {
+				const dy = -Math.round(o.arch * Math.sin(Math.PI * c / 19));
+				for (let r = 0; r < BODY.length; r++) { const ch = BODY[r][c]; if (ch !== ".") g.set(5 + c, by + r + dy, ch); }
+			}
+		} else g.stamp(BODY, 5, by);
 		g.leg(6, legTop, 23 - ph[0].lift, ph[0].dx, "W", true);
 		g.leg(19, legTop, 23 - ph[3].lift, ph[3].dx, "W", true);
 		// white hind thigh patch
@@ -269,6 +275,55 @@
 		return { base: [6, 21] };
 	}
 
+	// Up on the hind legs, front paws on the scratching post (to her right).
+	function scratch(g, o) {
+		o = o || {};
+		const f = o.frame || 0;
+		g.ellipse(10.5, 19.5, 5, 4, function (x, y) { return y > 20 && x > 9 ? "W" : "K"; });
+		g.ellipse(13.5, 12.5, 4.2, 7.5, function (x, y) { return x >= 15 ? "W" : (x === 11 && y < 12 ? "k" : "K"); });
+		g.stamp(["WWWWW", "WWWWWW"], 9, 22);
+		// front legs reaching up to the post, alternating
+		const a = f ? 0 : 2, b = f ? 2 : 0;
+		for (let i = 0; i < 7; i++) {
+			g.set(16 + i, 11 - Math.round(i * 0.6) + a, "w"); g.set(16 + i, 12 - Math.round(i * 0.6) + a, "w");
+		}
+		for (let i = 0; i < 7; i++) {
+			g.set(16 + i, 14 - Math.round(i * 0.6) + b, "W"); g.set(16 + i, 15 - Math.round(i * 0.6) + b, "W");
+		}
+		head(g, 9, -3, o.head || { eyes: "half" });
+		return { base: [6, 21], tail: { angle: 3.0, curl: -0.03 } };
+	}
+
+	// Sitting, scratching behind the ear with a hind leg.
+	function earScratch(g, o) {
+		o = o || {};
+		const f = o.frame || 0;
+		g.ellipse(11, 19, 6.5, 4.6, function (x, y) { return (y > 19 && x > 8) ? "W" : "K"; });
+		g.ellipse(17, 14.5, 4.6, 6.6, function (x, y) { return x >= 18 || (x >= 17 && y > 15) ? "W" : "K"; });
+		g.leg(20, 16, 23, 0, "w", true);
+		g.leg(18, 16, 23, 0, "W", true);
+		// the hind leg goes up to the ear, flickering
+		const pts = [[12, 19], [12, 17], [13, 15], [13, 13], [14, 11], [14, 9], [15, 7 + f]];
+		pts.forEach(function (q) { g.set(q[0] - 1, q[1], "w"); g.set(q[0] - 1, q[1] + 1, "w"); g.set(q[0], q[1], "W"); g.set(q[0] + 1, q[1], "W"); g.set(q[0], q[1] + 1, "W"); g.set(q[0] + 1, q[1] + 1, "W"); g.set(q[0] + 2, q[1], "w"); });
+		head(g, 14, 2 + f, o.head || { eyes: "closed", ears: f ? "twitchL" : "up" });
+		g.stamp(["WWW"], 14 + f, 5 + f);
+		return { base: [6, 21] };
+	}
+
+	// Lying on the side, stretched out (deep sleep).
+	function sprawl(g, o) {
+		o = o || {};
+		const b = o.breath || 0;
+		g.stamp(BODY, 4, 15 - b);
+		for (let x = 5; x < 23; x++) g.set(x, 22, "W");
+		// legs stretched out in front, paws a little apart
+		g.stamp(["WWWWWW..", "WWWWWWWW", ".......W"], 21, 19);
+		g.stamp(["WWWWW", "WWWWWW"], 19, 22);
+		g.stamp(["WW", "WWW"], 2, 21);
+		head(g, 21, 10 - b, o.head || { eyes: "closed" });
+		return { base: [5, 19], tail: { angle: 3.0, curl: -0.02, len: 12 } };
+	}
+
 	// Sitting, seen from the front, like the photo: black flanks, white chest
 	// down to the belly, white front legs and paws, tail out to the side.
 	function sitFront(g, o) {
@@ -288,12 +343,13 @@
 		g.stamp(["WW"], 21, 23);
 		// front legs
 		const paw = o.paw;
+		const kL = paw === "kneadL" ? 2 : 0, kR = paw === "kneadR" ? 2 : 0;
 		for (let y = 16; y <= 22; y++) {
-			if (paw !== "lick") { g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
-			g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W");
+			if (paw !== "lick" && y <= 22 - kL) { g.set(13, y, "W"); g.set(14, y, "W"); g.set(15, y, "w"); }
+			if (y <= 22 - kR) { g.set(16, y, "w"); g.set(17, y, "W"); g.set(18, y, "W"); }
 		}
-		if (paw !== "lick") g.stamp(["WWWw"], 12, 23);
-		g.stamp(["wWWW"], 16, 23);
+		if (paw !== "lick") g.stamp(["WWWw"], 12, 23 - kL);
+		g.stamp(["wWWW"], 16, 23 - kR);
 		head(g, 10, 1 + (o.headDy || 0), Object.assign({ look: 2 }, o.head || {}));
 		if (paw === "lick") {
 			// left paw lifted to the mouth
@@ -412,6 +468,10 @@
 		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head }); },
 		sit: sit,
 		sitFront: sitFront,
+		scratch: scratch,
+		earScratch: earScratch,
+		sprawl: sprawl,
+		arch: function (g, o) { return standLike(g, { legs: [{ dx: 1, lift: 0 }, { dx: 1, lift: 0 }, { dx: -1, lift: 0 }, { dx: -1, lift: 0 }], arch: 4, bob: -2, head: o.head || { eyes: "wide", ears: "flat" } }); },
 		loaf: loaf,
 		curl: curl,
 		crouch: crouch,

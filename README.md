@@ -16,6 +16,8 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Module als Möbel**: Sie erkennt die Kästen der anderen Module, springt darauf, klettert an ihren Seiten und am Bildschirmrand hoch, schläft gern oben drauf und springt wieder herunter. Verschwindet ein Modul, fällt sie (und landet auf den Pfoten).
 - **Spielangel**: Mit dem Finger irgendwo über den Bildschirm ziehen, und an der Schnur baumelt eine Feder. Hildegard lauert, wackelt mit dem Po, springt und haut danach. Kurz tippen lässt die Angel ein paar Sekunden an der Stelle hängen.
 - **Spielzeugkiste** (unten rechts, dezent): Wollknäuel, Aufziehmaus, Laserpunkt, Schmetterling und ein Leckerli (Fisch). Sie findet aber auch von selbst mal ein Spielzeug.
+- **Kratzbaum** (optional, `catTree: true`): ein Pixel-Kratzbaum mit drei Etagen und einem baumelnden Pompon. Hildegard kratzt am Stamm, klettert hoch, haut nach dem Pompon, tobt zwischen den Etagen herum und schläft gern ganz oben.
+- **Keine Endlosschleifen**: Jede Handlung wird aus Varianten zusammengewürfelt, mit zufälligen Dauern und Tempi. Sitzen (von vorn, von der Seite, als Brotlaib), Putzen (Pfote, Gesicht, Brust, Flanke, Ohr kratzen mit dem Hinterbein), Gähnen, Strecken (Vorderkörper-Dehnung oder Katzenbuckel), Schlafen (eingerollt, ausgestreckt, Brotlaib, mit Umdrehen im Schlaf), Milchtritt, Schnuppern, Langsam-Blinzeln. Auch Schwanzbewegung, Blinzeln und Schrittlänge variieren ständig.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
 
 ## Installation
@@ -51,6 +53,10 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
 | `toyBoxPosition` | `"bottom_right"` | `bottom_right`, `bottom_left`, `bottom_center`, `top_right`, `top_left`. |
 | `autoToys` | `true` | Sie holt sich ab und zu selbst ein Spielzeug. |
+| `randomToys` | `true` | Spielzeug wird zu zufälligen Zeiten ins Bild geworfen. |
+| `randomToyInterval` | `[5, 20]` | Minuten zwischen zwei zufälligen Spielzeugen (min, max). |
+| `randomToyTypes` | alle | Welche Spielzeuge: `"ball"`, `"mouse"`, `"laser"`, `"butterfly"`, `"treat"`. |
+| `catTree` | `false` | Kratzbaum anzeigen. `true` oder `{ side: "left" \| "right", x: 300, height: 0.45 }` (`height` als Anteil der Bildschirmhöhe oder in px). Steht er rechts, die Spielzeugkiste mit `toyBoxPosition` nach links legen. |
 | `rod` | `true` | Spielangel per Ziehen. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
 | `rodLength` | `150` | Schnurlänge (bei `scale: 4`). |
 | `rodLinger` | `5` | Sekunden, die die Angel nach dem Loslassen noch hängt. |
@@ -100,7 +106,7 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 ## Demo ohne MagicMirror
 
 `demo/index.html` im Browser öffnen. Dort gibt es Fake-Module, einen Uhrzeit-Regler und einen Zeitraffer.
-URL-Parameter: `?hour=19&speed=5&debug=1&scale=4`.
+URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right` oder `tree=0` für ohne Kratzbaum).
 
 ## Raspberry Pi 4
 

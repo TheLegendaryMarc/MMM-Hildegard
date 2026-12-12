@@ -60,7 +60,8 @@
 			debugHour: q.has("hour") ? Number(q.get("hour")) : null,
 			timeScale: Number(q.get("speed") || 1),
 			debug: q.get("debug") === "1",
-			fps: Number(q.get("fps") || 60)
+			fps: Number(q.get("fps") || 60),
+			catTree: q.get("tree") === "0" ? false : { side: q.get("tree") === "right" ? "right" : "left" }
 		};
 		let engine = new HildegardEngine(cfg);
 		engine.start();
