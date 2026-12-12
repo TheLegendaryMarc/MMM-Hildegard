@@ -390,6 +390,34 @@
 		return { base: [6, by + 1] };
 	}
 
+	// Turning around while standing: the side body gets narrower (seen more
+	// from the front), legs close together, the face turns toward you.
+	// o.w: 1 = full side view ... 0.4 = almost facing you.
+	function turnStand(g, o) {
+		const w = o.w == null ? 0.5 : o.w, cx = 15;
+		const m = function (x) { return Math.round(cx + (x - cx) * w); };
+		const by = 10, legTop = by + 7;
+		g.leg(m(9), legTop, 23, 0, "w", false);
+		g.leg(m(22), legTop, 23, 0, "w", false);
+		const x0 = m(5), x1 = m(24);
+		for (let d = x0; d <= x1; d++) {
+			const sc = Math.max(0, Math.min(19, Math.round((d - cx) / w + cx) - 5));
+			for (let r = 0; r < BODY.length; r++) {
+				let ch = BODY[r][sc];
+				// more of the white chest shows as she turns toward you
+				if (ch === "K" && r >= 3 && w < 0.7 && d >= m(19)) ch = "W";
+				if (ch !== ".") g.set(d, by + r, ch);
+			}
+		}
+		g.leg(m(6), legTop, 23, 0, "W", false);
+		g.leg(m(19), legTop, 23, 0, "W", false);
+		// paws
+		g.set(m(6) - 1, 23, "W"); g.set(m(19) + 2, 23, "W");
+		const t = (w - 0.4) / 0.6;
+		head(g, Math.round(lerp(10, 20, t)), 1 + Math.round(1 - t), o.head);
+		return { base: [m(6), by + 1] };
+	}
+
 	function legsWalk(phase) {
 		function leg(p) {
 			return { dx: Math.round(2.2 * Math.cos(p)), lift: Math.max(0, Math.round(-Math.sin(p) * 1.6)) };
@@ -700,6 +728,7 @@
 		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head, low: o.low, headDx: o.headDx, headDy: o.headDy }); },
 		// in-between: hind legs folding under, on the way into (or out of) a sit
 		squat: function (g, o) { return standLike(g, { legs: [{ dx: 2, lift: 0 }, { dx: 2, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }], low: o.low == null ? 2 : o.low, head: o.head, headDy: -1 }); },
+		turnStand: turnStand,
 		sit: sit,
 		sitFront: sitFront,
 		scratch: scratch,
@@ -759,6 +788,28 @@
 		"land>sit": [SIT_DOWN],
 		"land>sitFront": [SIT_DOWN, SIT_TURN]
 	};
+
+	// Turning around: frames before the flip (old direction) and after it.
+	// Head turn is fixed per frame (0 = facing you, 1 = three quarters).
+	function turnFrames(fam, fast) {
+		const d = fast ? 0.045 : 0.07;
+		if (fam === "stand" || fam === "squat" || fam === "land") {
+			return {
+				pre: [{ name: "turnStand", opts: { w: 0.8, head: { turnFix: 1 } }, d: d }, { name: "turnStand", opts: { w: 0.55, head: { turnFix: 0 } }, d: d }],
+				post: [{ name: "turnStand", opts: { w: 0.55, head: { turnFix: 0 } }, d: d }, { name: "turnStand", opts: { w: 0.8, head: { turnFix: 1 } }, d: d }]
+			};
+		}
+		if (fam === "sit") {
+			return {
+				pre: [{ name: "sit", opts: { head: { turnFix: 1 } }, d: 0.08 }, { name: "sitFront", opts: { head: { turnFix: 0 } }, d: 0.09 }],
+				post: [{ name: "sitFront", opts: { head: { turnFix: 0 } }, d: 0.09 }, { name: "sit", opts: { head: { turnFix: 1 } }, d: 0.08 }]
+			};
+		}
+		if (fam === "sitFront") {
+			return { pre: [{ name: "sitFront", opts: { head: { turnFix: 0 } }, d: 0.06 }], post: [{ name: "sitFront", opts: { head: { turnFix: 0 } }, d: 0.06 }] };
+		}
+		return null;
+	}
 
 	// Which family a pose belongs to, for looking up transitions.
 	function family(name, opts) {
@@ -850,7 +901,7 @@
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
 		DEFAULT_PALETTE: DEFAULT_PALETTE,
 		Grid: Grid, Painter: Painter, POSES: POSES,
-		TRANSITIONS: TRANSITIONS, family: family, transition: transition
+		TRANSITIONS: TRANSITIONS, family: family, transition: transition, turnFrames: turnFrames
 	};
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.HildegardSprites = api;
