@@ -15,6 +15,8 @@ Module.register("MMM-Hildegard", {
 		debugHour: null,
 		toyBox: true,
 		toyBoxPosition: "bottom_right",
+		toyBoxCollapsed: true,
+		toyBoxAutoClose: 8000,
 		autoToys: true,
 		rod: true,
 		rodLength: 110,

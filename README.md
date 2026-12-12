@@ -50,6 +50,8 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `energy` | `1` | Mehr als 1 = insgesamt aktiver. |
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
 | `toyBoxPosition` | `"bottom_right"` | `bottom_right`, `bottom_left`, `bottom_center`, `top_right`, `top_left`. |
+| `toyBoxCollapsed` | `true` | Spielzeug versteckt sich hinter einem kleinen Katzenkopf-Knopf und klappt per Tippen auf. `false` zeigt alle Knöpfe dauerhaft. |
+| `toyBoxAutoClose` | `8000` | Millisekunden ohne Tippen, bis die Kiste wieder zuklappt (`0` = nie). |
 | `autoToys` | `true` | Sie holt sich ab und zu selbst ein Spielzeug. |
 | `rod` | `true` | Spielangel per Ziehen: der Faden hängt direkt am Finger, ohne Stab. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
 | `rodLength` | `110` | Schnurlänge (bei `scale: 4`). |
