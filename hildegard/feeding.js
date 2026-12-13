@@ -129,9 +129,7 @@
 			const S = this.S;
 			if (this.emotes.length > 5) return;
 			const el = art(FOOD_EMOTE, Math.max(2, S - 1));
-			el.className = "hildegard-emote";
-			this.root.appendChild(el);
-			this.emotes.push({ el: el, t: 0, dur: 1.6, kind: kind, dx: rand(-2, 2) * S });
+			this.addEmote(el, 1.6, kind, rand(-2, 2) * S);
 		};
 	}
 

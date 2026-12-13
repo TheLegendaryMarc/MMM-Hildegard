@@ -2874,24 +2874,46 @@
 		const S = this.S;
 		if (this.emotes.length > 5) return;
 		const el = pixelArt(ART[kind], TOY_PAL, Math.max(2, S - 1));
+		this.addEmote(el, kind === "zzz" ? 2.6 : 1.4, kind, rand(-3, 3) * S);
+	};
+
+	// a new emote is placed at her head and made invisible BEFORE it goes
+	// into the page: otherwise it would show for one frame at 0,0 (top left)
+	// until the next updateEmotes gives it a position
+	E.addEmote = function (el, dur, kind, dx) {
 		el.className = "hildegard-emote";
+		el.style.opacity = 0;
+		const m = { el: el, t: 0, dur: dur, kind: kind, dx: dx };
+		this.placeEmote(m);
 		this.root.appendChild(el);
-		this.emotes.push({ el: el, t: 0, dur: kind === "zzz" ? 2.6 : 1.4, kind: kind, dx: rand(-3, 3) * S });
+		this.emotes.push(m);
+	};
+
+	E.placeEmote = function (m) {
+		const S = this.S, c = this.cat, k = m.t / m.dur;
+		const es = this.edgeShift || [0, 0];
+		const zzz = m.kind === "zzz";
+		const headX = c.x + es[0] + c.facing * (zzz ? 8 : 9) * S;
+		let x = headX + m.dx + (zzz ? Math.sin(m.t * 3) * 3 * S + k * 8 * S * c.facing : 0);
+		// gentle ease-out rise, a small pop for the rest
+		const rise = 1 - (1 - k) * (1 - k);
+		const y = c.y + es[1] - (zzz ? 16 : 24) * S - rise * (zzz ? 14 : 12) * S;
+		const kin = Math.min(1, m.t / (zzz ? 0.45 : 0.3));
+		const ein = 1 - (1 - kin) * (1 - kin) * (1 - kin);
+		const sc = zzz ? 0.55 + k * 0.6 : 0.5 + 0.5 * ein + (kin < 1 ? Math.sin(kin * Math.PI) * 0.12 : 0);
+		const w = m.el.width || 0;
+		x = Math.max(0, Math.min((this.W || window.innerWidth) - w, x - w / 2));
+		const op = Math.min(ein, k > 0.7 ? (1 - k) / 0.3 : 1);
+		m.el.style.transform = "translate3d(" + Math.round(x) + "px," + Math.round(Math.max(0, y)) + "px,0) scale(" + sc.toFixed(2) + ")";
+		m.el.style.opacity = op.toFixed(2);
 	};
 
 	E.updateEmotes = function (dt) {
-		const S = this.S, c = this.cat;
 		for (let i = this.emotes.length - 1; i >= 0; i--) {
 			const m = this.emotes[i];
 			m.t += dt;
-			const k = m.t / m.dur;
-			if (k >= 1) { m.el.parentNode && m.el.parentNode.removeChild(m.el); this.emotes.splice(i, 1); continue; }
-			const headX = c.x + c.facing * (m.kind === "zzz" ? 8 : 9) * S;
-			const x = headX + m.dx + (m.kind === "zzz" ? Math.sin(m.t * 3) * 3 * S + k * 8 * S * c.facing : 0);
-			const y = c.y - (m.kind === "zzz" ? 16 : 24) * S - k * 12 * S;
-			const sc = m.kind === "zzz" ? 0.6 + k * 0.6 : (k < 0.15 ? k / 0.15 : 1);
-			m.el.style.transform = "translate3d(" + Math.round(x - m.el.width / 2) + "px," + Math.round(y) + "px,0) scale(" + sc.toFixed(2) + ")";
-			m.el.style.opacity = k > 0.7 ? ((1 - k) / 0.3).toFixed(2) : 1;
+			if (m.t >= m.dur) { m.el.parentNode && m.el.parentNode.removeChild(m.el); this.emotes.splice(i, 1); continue; }
+			this.placeEmote(m);
 		}
 	};
 
