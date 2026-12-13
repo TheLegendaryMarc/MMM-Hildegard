@@ -10,7 +10,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 
 ## Was sie kann
 
-- **Kommt von draußen**: Hildegard taucht nie einfach auf. Beim Start läuft sie vom Bildschirmrand herein, und ab und zu geht sie für ein paar Minuten auf Streifzug und kommt dann von einer Seite zurück. Mit der Spielangel lockst du sie sofort wieder herein.
+- **Kommt von draußen**: Hildegard taucht nie einfach auf. Beim Start läuft sie einmal vom Bildschirmrand herein. Danach bleibt sie immer ganz im Bild: kein Pixel von ihr ragt über den Rand, auch nicht beim Strecken, Springen, Klettern oder wenn sie Spielzeug trägt.
 - **Tagesrhythmus wie eine echte Katze**: aktiv in der Dämmerung (morgens um 6–7 und abends um 19–20 Uhr), mittags und nachts viel Schlaf, und gegen 3 Uhr nachts gibt es manchmal einen kurzen Zoomies-Anfall. Was sie tut, wird zufällig gewürfelt, aber nach Tageszeit gewichtet.
 - **Verhalten**: Laufen, Rennen, Herumschauen, Sitzen, Putzen (Pfote lecken, Gesicht waschen), Gähnen, Strecken, Dösen im „Brotlaib“, Zusammengerollt schlafen mit Atmen und Zzz, Ohrenzucken, Blinzeln, Schwanzzucken, Zoomies.
 - **Gangarten**: Gehen, Trab und Galopp, je nach Tempo. Die Beine werden von der zurückgelegten Strecke angetrieben (ein Bild pro Pixel), darum stehen die Pfoten am Boden fest und rutschen nicht: je schneller sie läuft, desto schneller die Schritte. Sie läuft sanft an und bremst vor dem Ziel ab.

@@ -653,8 +653,13 @@
 
 	E.surfRange = function (s) {
 		const m = s.floor ? 14 * this.S : 9 * this.S;
-		return [s.x1 + m, s.x2 - m];
+		// never so close to the screen edge that nose or tail stick out
+		const e = this.edgeMargin();
+		return [Math.max(s.x1 + m, e), Math.min(s.x2 - m, this.W - e)];
 	};
+	// half her length (nose to tail) plus a little air: standing this far from
+	// the screen edge, every pose fits on the screen whichever way she faces
+	E.edgeMargin = function () { return 19 * this.S; };
 	// how far outside the screen she has to be to be fully hidden
 	E.offX = function () { return 24 * this.S; };
 	E.clampToSurf = function (s, x) {
@@ -673,6 +678,7 @@
 			x: fromLeft ? -this.offX() : this.W + this.offX(), y: fl.y, surf: "floor", facing: fromLeft ? 1 : -1,
 			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, dist: 0, v: 0
 		};
+		this.offscreenOK = true; // until she has walked in
 		this.pose = { name: "sit", opts: {} };
 		this.face = this.cat.facing;
 		this.rotShown = 0;
@@ -885,9 +891,9 @@
 			this.sleeping = false;
 			this.cat.sx = this.cat.sy = 1;
 			this.cat.rot = 0;
-			this.away = false;
-			this.offscreenOK = false;
 			this.catEl.style.visibility = "";
+			// still walking in from outside: first all the way onto the screen
+			if (this.offscreenOK) this.brain = this.thenWalkIn(this.brain);
 		}
 		// stay on top of modules that move
 		if (this.cat.mode === "ground") {
@@ -1107,6 +1113,42 @@
 	// 4x4 ordered-dither thresholds: the pixel-art dissolve between two frames
 	const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+	// The rows and columns of a frame that hold any pixel of her (art pixels,
+	// relative to the canvas), cached per frame.
+	E.frameBox = function (f, px) {
+		const cache = this.boxCache || (this.boxCache = new Map());
+		const key = px === f.canvas.px ? f.key : null;
+		if (key && cache.has(key)) return cache.get(key);
+		const w = SP.GW, h = SP.GH;
+		let x1 = w, x2 = -1, y1 = h, y2 = -1;
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				if (px[(y * w + x) * 4 + 3] < 8) continue;
+				if (x < x1) x1 = x; if (x > x2) x2 = x;
+				if (y < y1) y1 = y; if (y > y2) y2 = y;
+			}
+		}
+		const b = x2 < 0 ? [0, 0, 0, 0] : [x1, x2 + 1, y1, y2 + 1];
+		if (key) { if (cache.size > 600) cache.clear(); cache.set(key, b); }
+		return b;
+	};
+	// That box on the screen, after flipping, squashing and rotating her
+	// around her feet.
+	E.screenBox = function (b, sx, sy, rot) {
+		const S = this.S, c = this.cat;
+		const ox = (SP.OX + 16), oy = (SP.FEET_ROW + 1);
+		const a = rot / 57.2958, cs = Math.cos(a), sn = Math.sin(a);
+		let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
+		for (let i = 0; i < 4; i++) {
+			const lx = ((i & 1 ? b[1] : b[0]) - ox) * S * sx;
+			const ly = ((i & 2 ? b[3] : b[2]) - oy) * S * sy;
+			const gx = c.x + lx * cs - ly * sn, gy = c.y + lx * sn + ly * cs;
+			if (gx < x1) x1 = gx; if (gx > x2) x2 = gx;
+			if (gy < y1) y1 = gy; if (gy > y2) y2 = gy;
+		}
+		return { x1: x1, x2: x2, y1: y1, y2: y2 };
+	};
+
 	E.render = function () {
 		const S = this.S, c = this.cat, smooth = this.cfg.smoothTransitions;
 		const pose = smooth ? this.shownPose() : this.pose;
@@ -1162,16 +1204,30 @@
 		}
 		this.shownPx = px;
 
-		const px0 = Math.round(c.x - (SP.OX + 16) * S);
-		const py0 = Math.round(c.y - (SP.FEET_ROW + 1) * S);
 		// turning: narrow in the middle of the turn, never a zero-width sliver
 		const dfc = this.drawFacing();
 		const fc = dfc != null ? dfc : this.face == null ? c.facing : this.face;
 		const fx = (fc === 0 ? c.facing : Math.sign(fc)) * (0.3 + 0.7 * Math.abs(fc));
 		const rot = this.rotShown == null ? c.rot + c.tilt : this.rotShown;
+		// she never leaves the picture: if any pixel of her would stick out
+		// over the screen edge (a long stretch, a leap, the claws on the wall),
+		// she is drawn just far enough in
+		const box = this.screenBox(this.frameBox(f, px), fx * c.sx, c.sy, rot);
+		let ex = 0, ey = 0;
+		if (this.offscreenOK) {
+			// walking in from outside: once she is all the way in, that's it
+			if (box.x1 >= 0 && box.x2 <= this.W) this.offscreenOK = false;
+		} else {
+			if (box.x2 - box.x1 <= this.W) ex = box.x1 < 0 ? -box.x1 : box.x2 > this.W ? this.W - box.x2 : 0;
+			if (box.y1 < 0) ey = -box.y1;
+		}
+		this.edgeShift = [ex, ey];
+		const px0 = Math.round(c.x + ex - (SP.OX + 16) * S);
+		const py0 = Math.round(c.y + ey - (SP.FEET_ROW + 1) * S);
+		this.catBox = { x1: box.x1 + ex, x2: box.x2 + ex, y1: box.y1 + ey, y2: box.y2 + ey };
 		this.catXf = { fx: fx * c.sx, rot: rot };
 		this.catEl.style.transform = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
-		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x) + "px," + Math.round(c.y + 2 * S) + "px,0) translateX(-50%)";
+		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x + ex) + "px," + Math.round(c.y + ey + 2 * S) + "px,0) translateX(-50%)";
 		this.placeCarried();
 		this.renderToys();
 		this.renderTree();
@@ -1216,7 +1272,6 @@
 				wander: 0.6 + 3 * a,
 				explore: 0.6 + 2.6 * a,
 				zoomies: 3.2 * a * a * a,
-				away: 0.35,
 				tree: this.tree ? 0.8 + 3.2 * a : 0,
 				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
 				play: toy ? 3 + 9 * a : 0,
@@ -1235,7 +1290,6 @@
 			else if (choice === "wander") yield* this.bWander();
 			else if (choice === "explore") yield* this.bExplore();
 			else if (choice === "zoomies") yield* this.bZoomies();
-			else if (choice === "away") yield* this.bAway();
 			else if (choice === "tree") yield* this.bTree();
 			else if (choice === "findToy") { this.spawnToy(pick(["ball", "mouse", "butterfly", "laser", "ball", "mouse"])); yield* this.wait(0.3, "sit", {}, "sit"); }
 			else if (choice === "play") yield* this.bPlay(toy);
@@ -1328,6 +1382,9 @@
 		opts = opts || {};
 		const c = this.cat, S = this.S;
 		const x0 = c.x, y0 = c.y;
+		// land with her whole body on the screen
+		const em = this.edgeMargin();
+		if (this.W > 2 * em) x2 = clamp(x2, em, this.W - em);
 		if (!opts.noCrouch) {
 			c.facing = x2 >= x0 ? 1 : -1;
 			this.setPose("crouch", { head: { eyes: "wide" } }, "back");
@@ -1676,7 +1733,7 @@
 
 	// ------------------------------------------------------------ behaviors
 
-	// Walk in from outside the screen (on start and after a stroll).
+	// Walk in from outside the screen (only once, at the start).
 	E.bEnter = function* () {
 		const c = this.cat;
 		const fromLeft = c.x < this.W / 2;
@@ -1689,23 +1746,16 @@
 		if (chance(0.5)) yield* this.wait(rand(1, 2.5), "stand", { head: { look: 1 } }, "up");
 	};
 
-	// Leave the screen for a while, like a cat off on her rounds.
-	E.bAway = function* () {
-		const self = this;
-		if (!(yield* this.goTo("floor", this.cat.x, 15 * this.S))) return;
-		const left = this.cat.x < this.W / 2;
-		this.offscreenOK = true;
-		yield* this.walkTo(left ? -this.offX() : this.W + this.offX(), 15 * this.S, function () { return self.rod || self.interestingToy(); });
-		if (this.cat.x > 0 && this.cat.x < this.W) { this.offscreenOK = false; return; } // something caught her eye
-		this.catEl.style.visibility = "hidden";
-		this.away = true;
-		const dur = rand(1, 6) * 60;
-		let e = 0;
-		while (e < dur && !this.rod && !this.wakeRequest && !(this.toys.length && chance(0.002))) e += (yield) * this.cfg.timeScale;
-		this.away = false;
-		// back from either side
-		this.cat.x = chance(0.5) ? -this.offX() : this.W + this.offX();
-		yield* this.bEnter();
+	// Something interrupted her while she was still walking in: finish
+	// walking onto the screen first, then do it.
+	E.thenWalkIn = function* (next) {
+		const c = this.cat;
+		if (c.surf === "floor" && c.mode === "ground") {
+			const r = this.surfRange(this.surfaces.floor);
+			yield* this.walkTo(clamp(c.x, r[0], r[1]), 16 * this.S);
+		}
+		this.offscreenOK = false;
+		return yield* next;
 	};
 
 	// Sitting has many small variations so it never looks like a loop.
@@ -2379,8 +2429,9 @@
 		const ly = (ms[1] - 24) * S * c.sy;
 		const rot = xf.rot, a = rot / 57.2958;
 		const cs = Math.cos(a), sn = Math.sin(a);
-		const gx = c.x + lx * cs - ly * sn;
-		const gy = c.y + lx * sn + ly * cs;
+		const es = this.edgeShift || [0, 0];
+		const gx = c.x + es[0] + lx * cs - ly * sn;
+		const gy = c.y + es[1] + lx * sn + ly * cs;
 		// the mouse dangles: a little spring driven by her movement
 		if (t.kind === "mouse") {
 			const vx = (c.x - (this._carryPX == null ? c.x : this._carryPX)) / Math.max(dt, 0.001);
@@ -2484,7 +2535,7 @@
 		const types = (cfg.randomToyTypes && cfg.randomToyTypes.length) ? cfg.randomToyTypes : ["ball"];
 		const toy = this.spawnToy(pick(types));
 		// whether she cares right now depends on the time of day
-		if (toy && !this.sleeping && !this.away && chance(0.35 + 0.6 * this.activity())) this.interrupt(this.bPlay(toy), "play " + toy.kind);
+		if (toy && !this.sleeping && chance(0.35 + 0.6 * this.activity())) this.interrupt(this.bPlay(toy), "play " + toy.kind);
 	};
 
 	E.removeToy = function (t) {
