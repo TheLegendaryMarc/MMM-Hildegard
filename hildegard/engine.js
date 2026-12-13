@@ -709,7 +709,8 @@
 		const prev = this.pose;
 		this.pose = { name: name, opts: opts || {} };
 		if (tailMood) this.tailMood = TAIL[tailMood] || tailMood;
-		if (prev && this.cfg.smoothTransitions) this.planTransition(prev, this.pose);
+		// manualPose: the behavior draws its own in-betweens (stretching)
+		if (prev && this.cfg.smoothTransitions && !this.manualPose) this.planTransition(prev, this.pose);
 	};
 
 	// ------------------------------------------------------- transitions
@@ -880,6 +881,7 @@
 			this.releaseCarried(true);
 			this.brain = this.pending;
 			this.pending = null;
+			this.manualPose = false;
 			this.sleeping = false;
 			this.cat.sx = this.cat.sy = 1;
 			this.cat.rot = 0;
@@ -934,6 +936,7 @@
 			this.pending = null;
 			this.sleeping = false;
 			this.releaseCarried(true);
+			this.manualPose = false;
 			this.brain = this.fallThen();
 		}
 	};
@@ -963,7 +966,7 @@
 	// natural view.
 
 	// side-view bodies look where they go; front-facing ones look at you
-	const HEAD_DEFAULT = { turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	const HEAD_DEFAULT = { turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 1, stretchBack: 2, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
 	// how far she will turn her head while watching something, per pose
 	const HEAD_FREE = { stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
 
@@ -1783,18 +1786,98 @@
 		yield* this.wait(rand(0.2, 0.5), pose, { head: { eyes: "half" } }, "sit");
 	};
 
+	// Stretching like a real cat, e.g. after waking up. Most of the time the
+	// whole routine: front stretch (bottom up, front paws sliding far forward,
+	// chest down, often a big yawn and a little treading with the toes), then
+	// she walks forward out of it into the hind stretch, one hind leg pushed
+	// far back and trembling for a moment, sometimes the other leg too.
+	// Now and then only one half of it, or the arched back instead.
 	E.stretch = function* () {
-		const kind = weighted({ bow: 3, arch: 1.4, both: 1 });
-		yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
-		if (kind !== "arch") {
-			this.cat.sx = 1.06;
-			yield* this.wait(rand(0.9, 2), "stretch", { head: { eyes: "closed", mouth: chance(0.5) ? "yawn" : "closed" } }, "up");
+		const c = this.cat, S = this.S;
+		const kind = weighted({ full: 4, bow: 1.5, back: 0.6, arch: 0.8 });
+		if (kind === "arch") {
 			yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
-		}
-		if (kind !== "bow") {
-			this.cat.sy = 1.05;
+			c.sy = 1.05;
 			yield* this.wait(rand(0.8, 1.6), "arch", { head: { eyes: chance(0.5) ? "closed" : "half" } }, "puff");
 			yield* this.wait(rand(0.2, 0.4), "stand", {}, "up");
+			return;
+		}
+		// she walks forward out of the front stretch: face the side with room
+		const r = this.surfRange(this.surf());
+		const need = 20 * S;
+		const room = function (f) { return f > 0 ? r[1] - c.x : c.x - r[0]; };
+		if (kind !== "bow" && room(c.facing) < need && room(-c.facing) >= need) yield* this.turn(-c.facing);
+		const walkOut = kind === "full" && room(c.facing) >= need;
+		yield* this.wait(rand(0.2, 0.5), "stand", { head: { eyes: "half" } }, "up");
+
+		this.manualPose = true;
+		const x0 = c.x, f = c.facing;
+		// moves her so the planted paws stay where they are (see SP.stretchShift)
+		const place = (off) => { c.x = this.clampToSurf(this.surf(), x0 + f * off * S); };
+		if (kind !== "back") {
+			const yawn = chance(0.7), bowHead = { eyes: "half", ears: "flat" };
+			// down into the front stretch: the front paws slide forward
+			yield* this.stretchAmt("stretch", 0, 1, rand(0.9, 1.4), { head: bowHead }, function (a) { place(SP.stretchShift(a)); });
+			const hold = rand(1.4, 2.6);
+			let e = 0, kn = 0;
+			const yawnAt = rand(0.15, 0.4) * hold, yawnEnd = yawnAt + rand(0.9, 1.4);
+			const knead = chance(0.5);
+			while (e < hold || (yawn && e < yawnEnd + 0.2)) {
+				const yawning = yawn && e > yawnAt && e < yawnEnd;
+				if (knead && !yawning) kn = Math.floor(e / 0.32) % 3; // toes spread, one paw then the other
+				this.setPose("stretch", { amt: 1, knead: knead && !yawning ? kn : 0, head: yawning ? { eyes: "closed", mouth: "yawn", ears: "flat" } : { eyes: "closed", ears: "flat" } }, "up");
+				const dt = yield;
+				e += dt * this.cfg.timeScale;
+				if (this.wakeRequest) break;
+			}
+			if (walkOut) {
+				// walking forward over the planted front paws, back up to standing
+				const reach = 14.5;
+				yield* this.stretchAmt("stretch", 1, 0, rand(0.8, 1.1), { head: { eyes: "half" } }, function (a, t) {
+					place(SP.stretchShift(a) + reach * (1 - a));
+					return { step: t > 0.25 && t < 0.5 ? 1 : t > 0.55 && t < 0.8 ? 2 : 0 };
+				});
+			} else {
+				yield* this.stretchAmt("stretch", 1, 0, rand(0.6, 0.9), { head: { eyes: "half" } }, function (a) { place(SP.stretchShift(a)); });
+			}
+		}
+		if (kind === "back" || walkOut) {
+			const legs = chance(0.35) ? ["near", "far"] : [pick(["near", "far"])];
+			for (let i = 0; i < legs.length; i++) {
+				const head = { eyes: "half", turn: 2 };
+				yield* this.stretchAmt("stretchBack", 0, 1, rand(0.5, 0.8), { leg: legs[i], head: head });
+				// hold it, the stretched leg trembling for a moment
+				const hold = rand(0.9, 1.8), shakeEnd = rand(0.3, 0.7) * hold;
+				let e = 0;
+				while (e < hold) {
+					const shake = e > 0.2 && e < shakeEnd ? Math.floor(e / 0.07) % 2 : 0;
+					this.setPose("stretchBack", { amt: 1, leg: legs[i], shake: shake, head: { eyes: e > shakeEnd ? "closed" : "half", turn: 2 } }, "up");
+					const dt = yield;
+					e += dt * this.cfg.timeScale;
+					if (this.wakeRequest) break;
+				}
+				yield* this.stretchAmt("stretchBack", 1, 0, rand(0.35, 0.55), { leg: legs[i], head: head });
+			}
+		}
+		this.setPose("stand", { head: { eyes: "open" } }, "up");
+		this.manualPose = false;
+		yield* this.wait(rand(0.3, 0.7), "stand", { head: { eyes: "open" } }, "up");
+	};
+
+	// Plays a stretch pose from amt a0 to a1 over sec seconds, eased, one
+	// frame per 1/12 step (a handful of cached frames). each(a, t) can move
+	// her and return extra pose options.
+	E.stretchAmt = function* (pose, a0, a1, sec, opts, each) {
+		let e = 0;
+		while (true) {
+			const t = Math.min(1, e / sec);
+			const a = Math.round(lerp(a0, a1, smooth(t)) * 12) / 12;
+			const extra = each ? each(a, t) : null;
+			this.setPose(pose, Object.assign({}, opts, extra || {}, { amt: a }), "up");
+			if (t >= 1) return;
+			const dt = yield;
+			e += dt * this.cfg.timeScale;
+			if (this.wakeRequest) e = sec;
 		}
 	};
 
@@ -1852,6 +1935,7 @@
 		}
 		this.wakeRequest = false;
 		yield* this.wait(rand(0.4, 1), "loaf", { head: { eyes: "half" } }, "sit");
+		if (chance(0.45)) yield* this.stretch(); // after a nap she often stretches
 	};
 
 	E.bSleep = function* (here) {

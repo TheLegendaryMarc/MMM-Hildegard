@@ -634,34 +634,113 @@
 		return { base: [6 + w, by] };
 	}
 
-	function stretch(g, o) {
-		o = o || {};
-		// play bow: front low, behind up, front legs stretched forward.
-		// amt < 1 gives the in-between frames from standing into the bow.
-		const a = o.amt == null ? 1 : o.amt;
-		const rows = BODY;
-		const legTop = Math.round(lerp(17, 14, a));
-		g.leg(8 + Math.round(1 - a), legTop, 23, 0, "w", true);
+	// The side body, sheared column by column: dy(c) moves column c (0 =
+	// rump, 19 = chest) up or down, so the back can slope and sag while the
+	// tuxedo markings stay where they belong.
+	function shearBody(g, x0, y0, dy) {
 		for (let c = 0; c < 20; c++) {
-			const dy = Math.round(lerp(10, 7 + c * 0.42, a)); // body tilts down to the front
-			for (let r = 0; r < rows.length; r++) {
-				const ch = rows[r][c];
-				if (ch !== ".") g.set(4 + Math.round(1 - a) + c, r + BODY_DY + dy, ch);
+			const d = Math.round(dy(c));
+			for (let r = 0; r < BODY.length; r++) {
+				const ch = BODY[r][c];
+				if (ch !== ".") g.set(x0 + c, y0 + r + BODY_DY + d, ch);
 			}
 		}
-		g.leg(5 + Math.round(1 - a), legTop, 23, 0, "W", true);
-		if (a >= 0.75) {
-			// front legs flat on the ground, reaching forward
-			g.stamp(["WWWWWWWWWW", "WWWWWWWWWWWW"], 19, 22);
-		} else {
-			// front legs sliding forward
-			const top = Math.round(lerp(17, 19, a / 0.75));
-			const reach = Math.round(a / 0.75 * 6);
-			g.leg(22, top, 23, reach, "w", true);
-			g.leg(19, top, 23, reach, "W", true);
+	}
+	// A limb as a 2 px thick line from (x0, y0) to (x1, y1), with a small
+	// bend (elbow) in the middle. Steep limbs are 2 px wide, flat ones 2 px tall.
+	function limb(g, x0, y0, x1, y1, c, bend) {
+		const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+		const steep = Math.abs(y1 - y0) >= Math.abs(x1 - x0);
+		for (let i = 0; i <= n; i++) {
+			const t = i / n, k = (bend || 0) * Math.sin(Math.PI * t);
+			const x = Math.round(x0 + (x1 - x0) * t + (steep ? k : 0));
+			const y = Math.round(y0 + (y1 - y0) * t + (steep ? 0 : k));
+			g.set(x, y, c);
+			if (steep) g.set(x + 1, y, c); else g.set(x, y + 1, c);
 		}
-		head(g, Math.round(lerp(20, 22, a)), Math.round(lerp(1, 11, a)), o.head || { eyes: "closed" });
-		return { base: [5 + Math.round(1 - a), Math.round(lerp(11, 8, a))], tail: { angle: lerp(Math.PI * 1.15, -Math.PI * 0.6, a), curl: lerp(0.12, -0.06, a) } };
+	}
+	function smooth01(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+
+	// Front stretch ("Vorderstrecken"), like a real cat after a nap: the hind
+	// paws stay where they are, the front paws slide far forward along the
+	// floor, the chest sinks almost to the ground and the bottom stays high,
+	// so the back runs steeply down to the shoulders. The head hangs low over
+	// the outstretched front legs (yawning, ears back), the tail goes up.
+	// amt 0 = standing ... 1 = full stretch. step lifts a hind paw (walking
+	// forward out of the stretch), knead spreads one front paw's toes.
+	// The whole stretch is drawn up to STRETCH_SHIFT px further back, so the
+	// long front legs still fit; the engine moves her forward by as much, so
+	// the hind paws stay planted (stretchShift).
+	const STRETCH_SHIFT = 4;
+	function stretchShift(amt) { return Math.round(STRETCH_SHIFT * smooth01(amt == null ? 1 : amt)); }
+	function stretch(g0, o) {
+		o = o || {};
+		const a = o.amt == null ? 1 : Math.max(0, Math.min(1, o.amt));
+		const e = smooth01(a);
+		const sh = -stretchShift(a);
+		const g = Object.create(g0);
+		g.set = function (x, y, c) { g0.set(x + sh, y, c); };
+		const x0 = 5 + Math.round(e); // the chest pushes forward a little
+		const rump = 10 - Math.round(e); // bottom up
+		const sink = 6.5 * e; // chest down
+		const dy = function (c) { const u = c / 19; return sink * Math.pow(u, 1.5); };
+		// hind legs: straight, feet stay put, a little behind the hips
+		const step = o.step || 0;
+		const hipY = rump + 7;
+		limb(g, 9 + Math.round(e), hipY, 9 - (step === 2 ? -1 : 0), 23 - (step === 2 ? 1 : 0), "w");
+		g.set(11 - (step === 2 ? -1 : 0), 23 - (step === 2 ? 1 : 0), "w");
+		// front legs: from the shoulders down to paws that slide forward
+		const sx = x0 + 15, sy = 17 + Math.round(sink * 0.55);
+		const reach = 19.5 + 14.5 * a; // world position (see stretchShift): even, so they can stay planted
+		const knead = o.knead || 0;
+		limb(g, sx + 3, sy, Math.round(reach) + 2, 22 - (knead === 2 ? 1 : 0), "w", a > 0.4 ? -0.8 : 0);
+		g.set(Math.round(reach) + 4, 23 - (knead === 2 ? 1 : 0), "w");
+		shearBody(g, x0, rump, dy);
+		limb(g, 6 + Math.round(e), hipY, 6 - (step === 1 ? -1 : 0), 23 - (step === 1 ? 1 : 0), "W");
+		g.set(8 - (step === 1 ? -1 : 0), 23 - (step === 1 ? 1 : 0), "W");
+		limb(g, sx, sy, Math.round(reach), 22 - (knead === 1 ? 1 : 0), "W", a > 0.4 ? -0.8 : 0);
+		g.stamp(knead === 1 ? ["W.W"] : ["WWW"], Math.round(reach) + 1, 23 - (knead === 1 ? 1 : 0));
+		// head: low over the front legs, chin just above the paws
+		head(g, Math.round(lerp(20, x0 + 13, e)), Math.round(lerp(1, 9, e)) + (o.headDy || 0), o.head || { eyes: "closed", ears: "flat" });
+		if (g.mouth) g0.mouth = [g.mouth[0] + sh, g.mouth[1]];
+		return {
+			base: [x0 + 1 + sh, rump + 1],
+			tail: { angle: lerp(Math.PI * 1.15, -Math.PI * 0.56, e), curl: lerp(0.12, -0.05, e), len: 12 }
+		};
+	}
+
+	// Hind stretch ("Hinterstrecken"): she has walked forward out of the
+	// front stretch, now stands tall on straight front legs with her head
+	// up and pushes one hind leg straight back, paw just off the floor. The
+	// back slopes down toward the rump. leg: "near" or "far" (the leg she
+	// stretches), shake: the stretched leg trembles a pixel.
+	function stretchBack(g, o) {
+		o = o || {};
+		const a = o.amt == null ? 1 : Math.max(0, Math.min(1, o.amt));
+		const e = smooth01(a);
+		const far = o.leg === "far";
+		const by = 10;
+		const dy = function (c) { const u = c / 19; return e * (2.5 - 4.5 * u); }; // chest up, rump down
+		const hipX = 6, hipY = by + 8 + Math.round(e * 1.5);
+		const sh = o.shake ? 1 : 0;
+		// stretched leg: from under the hip to far behind her, paw lifted
+		const px = Math.round(lerp(hipX, -2, e)), py = Math.round(lerp(23, 21, e)) - sh;
+		const stretched = function (c) {
+			limb(g, hipX + (far ? 3 : 0), hipY - 1, px + (far ? 1 : 0), py, c, e > 0.3 ? -0.6 : 0);
+			g.set(px + (far ? 1 : 0) - 1, py + 1, c); // toes pointing back
+		};
+		// standing hind leg, a little forward under the body, knee bent
+		const standing = function (x, c) { g.leg(x, hipY - 1, 23, Math.round(e * 2), c, true); };
+		if (far) stretched("w"); else standing(9, "w");
+		g.leg(22, by + 7 - Math.round(e * 2), 23, 0, "w", true);
+		shearBody(g, 5, by, dy);
+		if (far) standing(6, "W"); else stretched("W");
+		g.leg(19, by + 7 - Math.round(e * 2), 23, 0, "W", true);
+		head(g, 20 + Math.round(e), 1 - Math.round(e * 2) + (o.headDy || 0), o.head || { eyes: "half" });
+		return {
+			base: [6, by + 1 + Math.round(e * 2)],
+			tail: { angle: lerp(Math.PI * 1.15, -Math.PI * 0.72, e), curl: lerp(0.12, 0.07, e), len: 12 }
+		};
 	}
 
 	function jump(g, o) {
@@ -786,6 +865,7 @@
 		curl: curl,
 		crouch: crouch,
 		stretch: stretch,
+		stretchBack: stretchBack,
 		jump: jump,
 		climb: climb,
 		land: function (g, o) { return standLike(g, { legs: [{ dx: -1, lift: 0 }, { dx: -1, lift: 0 }, { dx: 1, lift: 0 }, { dx: 1, lift: 0 }], low: 2, head: o.head }); },
@@ -823,6 +903,9 @@
 		"curl>stand": [["loaf", { headDy: 2, head: { eyes: "half" } }, 0.14], LOW4, LOW2],
 		"stand>stretch": [["stretch", { amt: 0.25 }, 0.1], ["stretch", { amt: 0.5 }, 0.1], ["stretch", { amt: 0.75 }, 0.1]],
 		"stretch>stand": [["stretch", { amt: 0.75 }, 0.1], ["stretch", { amt: 0.5 }, 0.1], ["stretch", { amt: 0.25 }, 0.1]],
+		"stand>stretchBack": [["stretchBack", { amt: 0.33 }, 0.1], ["stretchBack", { amt: 0.66 }, 0.1]],
+		"stretchBack>stand": [["stretchBack", { amt: 0.66 }, 0.08], ["stretchBack", { amt: 0.33 }, 0.08]],
+		"stretch>stretchBack": [["stretch", { amt: 0.5 }, 0.1], ["stretch", { amt: 0 }, 0.1], ["stretchBack", { amt: 0.5 }, 0.1]],
 		"stand>crouch": [LOW2],
 		"crouch>stand": [LOW2],
 		"sit>crouch": [SQUAT],
@@ -948,7 +1031,7 @@
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
 		DEFAULT_PALETTE: DEFAULT_PALETTE,
 		Grid: Grid, Painter: Painter, POSES: POSES, GAITS: GAITS,
-		TRANSITIONS: TRANSITIONS, family: family, transition: transition, turnFrames: turnFrames
+		TRANSITIONS: TRANSITIONS, stretchShift: stretchShift, family: family, transition: transition, turnFrames: turnFrames
 	};
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.HildegardSprites = api;
