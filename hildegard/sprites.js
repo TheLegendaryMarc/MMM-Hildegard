@@ -423,16 +423,53 @@
 		return { base: [m(6), by + 1] };
 	}
 
-	function legsWalk(phase) {
-		function leg(p) {
-			return { dx: Math.round(2.2 * Math.cos(p)), lift: Math.max(0, Math.round(-Math.sin(p) * 1.6)) };
+	// ---------------------------------------------------------------- gaits
+	// The legs are driven by the distance she has walked, in art pixels, so
+	// a paw on the floor never slides: while a foot is planted its offset
+	// under the hip drops by exactly 1 px for every pixel the body moves.
+	// L: art px per full stride cycle (= frames per cycle, one per pixel)
+	// A: how far a paw reaches forward/back from under the hip
+	// lift: how high a paw is raised in the swing
+	// off: when each leg plants, as cycle fraction, in the order
+	//      [nearHind, farHind, farFront, nearFront]
+	// The planted share of the cycle follows as 2A / L: a long, slow walk
+	// (4 beats, always 2-3 paws down), a springy diagonal trot, and a gallop
+	// with a moment in the air.
+	const GAITS = {
+		walk: { L: 10, A: 3, lift: 2, off: [0, 0.5, 0.8, 0.3] },
+		trot: { L: 14, A: 3, lift: 2.4, off: [0, 0.5, 0, 0.5] },
+		run: { L: 20, A: 4, lift: 3, off: [0, 0.1, 0.6, 0.5] }
+	};
+	function gaitLeg(gt, u) {
+		u = ((u % 1) + 1) % 1;
+		const k = u * gt.L, stance = 2 * gt.A;
+		if (k <= stance) return { dx: gt.A - Math.round(k), lift: 0, down: true };
+		// swing: lift off, sweep forward (fast in the middle), reach and set down
+		const s = (k - stance) / (gt.L - stance);
+		const e = s * s * (3 - 2 * s);
+		return { dx: Math.round(-gt.A + 2 * gt.A * e), lift: Math.round(gt.lift * Math.sin(Math.PI * s)), down: false };
+	}
+	function gaitLegs(name, u) {
+		const gt = GAITS[name];
+		return gt.off.map(function (o) { return gaitLeg(gt, u + o); });
+	}
+	// Body motion that goes with the legs (in whole pixels):
+	// walk: steady back and head, like a cat on the prowl;
+	// trot: the body rises a pixel while both diagonals swap;
+	// run: up in the flight phase, back arched while the legs gather under her.
+	function gaitPose(name, u, o) {
+		const legs = gaitLegs(name, u);
+		const down = legs.filter(function (l) { return l.down; }).length;
+		const head = o.head || (name === "run" ? { eyes: "wide" } : undefined);
+		if (name === "walk") {
+			return { legs: legs, head: head, headDy: o.headDy };
 		}
-		return [leg(phase + Math.PI), leg(phase), leg(phase + Math.PI), leg(phase)];
+		if (name === "trot") return { legs: legs, head: head, bob: down < 2 ? -1 : 0, headDy: o.headDy };
+		// gallop: hinds forward + fronts back = gathered (arched); stretched out otherwise
+		const gather = (legs[0].dx + legs[1].dx - legs[2].dx - legs[3].dx) / 4;
+		return { legs: legs, head: head, bob: down === 0 ? -1 : 0, arch: gather > 1.5 ? 1 : 0, headDx: 1, headDy: (gather < -1.5 ? 1 : 0) + (o.headDy || 0) };
 	}
-	function legsRun(phase) {
-		function front(p) { return { dx: Math.round(3.4 * Math.cos(p)), lift: Math.max(0, Math.round(-Math.sin(p) * 2.6)) }; }
-		return [front(phase + 2.4), front(phase + 2.0), front(phase + 0.4), front(phase)];
-	}
+
 	const STILL = [{ dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }];
 
 	// Color of the sitting haunch: black rump and back, a big round white
@@ -732,8 +769,9 @@
 	function lerp(a, b, t) { return a + (b - a) * t; }
 
 	const POSES = {
-		walk: function (g, o) { return standLike(g, { legs: legsWalk(o.phase || 0), head: o.head, bob: o.bob }); },
-		run: function (g, o) { return standLike(g, { legs: legsRun(o.phase || 0), head: o.head || { eyes: "wide" }, bob: Math.round(Math.sin(o.phase || 0)), headDx: 1 }); },
+		walk: function (g, o) { return standLike(g, gaitPose("walk", o.phase || 0, o)); },
+		trot: function (g, o) { return standLike(g, gaitPose("trot", o.phase || 0, o)); },
+		run: function (g, o) { return standLike(g, gaitPose("run", o.phase || 0, o)); },
 		stand: function (g, o) { return standLike(g, { legs: STILL, head: o.head, low: o.low, headDx: o.headDx, headDy: o.headDy }); },
 		// in-between: hind legs folding under, on the way into (or out of) a sit
 		squat: function (g, o) { return standLike(g, { legs: [{ dx: 2, lift: 0 }, { dx: 2, lift: 0 }, { dx: 0, lift: 0 }, { dx: 0, lift: 0 }], low: o.low == null ? 2 : o.low, head: o.head, headDy: -1 }); },
@@ -757,7 +795,7 @@
 	// ---------------------------------------------------------- transitions
 	// In-between frames played when she changes from one pose to another, so
 	// she sits down, lies down or stretches instead of snapping. Keys are pose
-	// "families" (walk/run/land count as stand). Each step: [pose, opts, sec].
+	// "families" (walk/trot/run/land count as stand). Each step: [pose, opts, sec].
 	// A step's opts are merged over the target pose's head.
 
 	const SQUAT = ["squat", {}, 0.09];
@@ -822,7 +860,7 @@
 
 	// Which family a pose belongs to, for looking up transitions.
 	function family(name, opts) {
-		if (name === "walk" || name === "run") return "stand";
+		if (name === "walk" || name === "trot" || name === "run") return "stand";
 		if (name === "sitFront" && opts && (opts.paw === "lick" || opts.paw === "lift")) return "sitFront.lick";
 		return name;
 	}
@@ -909,7 +947,7 @@
 	const api = {
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
 		DEFAULT_PALETTE: DEFAULT_PALETTE,
-		Grid: Grid, Painter: Painter, POSES: POSES,
+		Grid: Grid, Painter: Painter, POSES: POSES, GAITS: GAITS,
 		TRANSITIONS: TRANSITIONS, family: family, transition: transition, turnFrames: turnFrames
 	};
 	if (typeof module !== "undefined" && module.exports) module.exports = api;

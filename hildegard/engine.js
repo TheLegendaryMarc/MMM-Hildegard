@@ -671,7 +671,7 @@
 		const fromLeft = chance(0.5);
 		this.cat = {
 			x: fromLeft ? -this.offX() : this.W + this.offX(), y: fl.y, surf: "floor", facing: fromLeft ? 1 : -1,
-			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, phase: 0
+			mode: "ground", rot: 0, tilt: 0, sx: 1, sy: 1, dist: 0, v: 0
 		};
 		this.pose = { name: "sit", opts: {} };
 		this.face = this.cat.facing;
@@ -790,7 +790,7 @@
 		if (!this.cfg.smoothTransitions || c.mode !== "ground") return; // updateBody squeezes instead
 		const shown = tr ? tr.frames[tr.i] : this.pose;
 		const fam = SP.family(shown.name, shown.opts);
-		const fast = this.pose.name === "run" || fam === "crouch" || this.turnFast;
+		const fast = this.pose.name === "run" || this.pose.name === "trot" || fam === "crouch" || this.turnFast;
 		const tf = SP.turnFrames(fam === "crouch" ? "stand" : fam, fast);
 		if (!tf) return;
 		this.face = c.facing; // no squeeze on top of the drawn turn
@@ -963,7 +963,7 @@
 	// natural view.
 
 	// side-view bodies look where they go; front-facing ones look at you
-	const HEAD_DEFAULT = { turnStand: 0, walk: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	const HEAD_DEFAULT = { turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 0, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
 	// how far she will turn her head while watching something, per pose
 	const HEAD_FREE = { stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
 
@@ -1029,9 +1029,9 @@
 			if (eyesOpen && h.look == null && h.turn == null) {
 				if (name === "sitFront" || name === "loaf") turns = [-2, -1, 1, 2, 1, -1];
 				else if (name === "stand" || name === "sit") turns = [0, 0, 1, -2, -1];
-				else if (name === "walk" && chance(0.35)) turns = [0, 1, 1];
+				else if ((name === "walk" || name === "trot") && chance(0.35)) turns = [0, 1, 1];
 			}
-			if (turns) { this.glance = { pose: name, turn: pick(turns) }; this.glanceT = name === "walk" ? rand(0.5, 1.1) : rand(0.8, 2.6); }
+			if (turns) { this.glance = { pose: name, turn: pick(turns) }; this.glanceT = name === "walk" || name === "trot" ? rand(0.5, 1.1) : rand(0.8, 2.6); }
 			else this.glanceT = rand(1.5, 5);
 		}
 
@@ -1110,9 +1110,11 @@
 		const opts = Object.assign({}, pose.opts);
 		if (opts.head !== false) opts.head = this.headOpts(opts.head);
 		if (this.carried && opts.head) opts.head.mouth = "carry";
-		if (pose.name === "walk" || pose.name === "run") {
-			const n = pose.name === "walk" ? 8 : 6;
-			opts.phase = Math.round(((c.phase % TAU) + TAU) % TAU / (TAU / n)) % n * (TAU / n);
+		const gait = SP.GAITS[pose.name];
+		if (gait) {
+			// one frame per art pixel walked: planted paws stay put on the floor
+			const k = ((Math.round(c.dist || 0) % gait.L) + gait.L) % gait.L;
+			opts.phase = k / gait.L;
 		}
 		// frame "family" for blending: pose name, plus the raised paw when grooming
 		const fam = pose.name + (pose.name === "sitFront" && opts.paw ? "." + opts.paw : "");
@@ -1131,7 +1133,7 @@
 
 		// start a dissolve when the pose itself changes
 		if (smooth && this.shownFam && fam !== this.shownFam && this.shownPx) {
-			const fast = /^(jump|land|run|crouch)/.test(fam) || /^(jump|land|run|crouch)/.test(this.shownFam);
+			const fast = /^(jump|land|run|trot|crouch)/.test(fam) || /^(jump|land|run|trot|crouch)/.test(this.shownFam);
 			const turn = /^sit/.test(fam) && /^sit/.test(this.shownFam);
 			this.dis = { from: this.shownPx === this.mixPx ? this.mixPx.slice() : this.shownPx, e: 0, d: fast || this.trans ? 0.07 : 0.13 };
 			// turning toward you (or away): she gets a little narrower for a moment
@@ -1255,12 +1257,18 @@
 
 	E.surf = function () { return this.surfaces[this.cat.surf] || this.surfaces.floor; };
 
-	// Walk or run along the current surface.
+	// Walk, trot or run along the current surface. The gait follows the
+	// speed (art px/s): up to 18 a walk, up to 32 a trot, faster a gallop.
+	// She speeds up from a standstill and slows down before she arrives;
+	// the legs are driven by the distance covered (see SP.GAITS), so the
+	// step rate always matches how fast she really moves.
 	E.walkTo = function* (x, speed, abort, pose) {
 		const c = this.cat, S = this.S;
 		speed = speed || 15 * S;
-		const run = speed > 32 * S;
-		this.stride = rand(0.9, 1.12);
+		const gait = speed > 32 * S ? "run" : speed > 18 * S ? "trot" : (pose || "walk");
+		const run = gait === "run";
+		const acc = Math.max(45, speed / S * 3.2) * S; // px/s²: about 0.3 s to full speed
+		if (!SP.GAITS[this.pose.name]) c.v = 0;
 		let stuck = 0;
 		while (true) {
 			const s = this.surf();
@@ -1273,6 +1281,7 @@
 				this.turnFast = run;
 				this.setPose("stand", { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
 				c.facing = dx > 0 ? 1 : -1;
+				c.v = 0;
 				let e = 0;
 				do { e += yield; } while (this.trans && this.trans.turning && e < 0.5);
 				this.turnFast = false;
@@ -1280,13 +1289,17 @@
 			}
 			const dt = yield;
 			c.facing = dx > 0 ? 1 : -1;
-			const step = Math.min(Math.abs(dx), speed * dt);
+			// ease in from the current speed, ease out toward the target
+			const brake = Math.sqrt(2 * acc * Math.abs(dx)) + 4 * S;
+			c.v = Math.min(speed, (c.v || 0) + acc * dt, brake);
+			const step = Math.min(Math.abs(dx), c.v * dt);
 			c.x += c.facing * step;
 			c.y = s.y;
-			c.phase += step / ((run ? 26 : 17) * S * (this.stride || 1)) * TAU;
-			this.setPose(run ? "run" : (pose || "walk"), { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
+			c.dist = ((c.dist || 0) + step / S) % 840;
+			this.setPose(gait, { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
 			if ((stuck += dt) > 30) return false;
 		}
+		c.v = 0;
 		return true;
 	};
 
