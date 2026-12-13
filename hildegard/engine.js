@@ -59,7 +59,7 @@
 		randomToys: true,         // toys get tossed in at random times
 		randomToyInterval: [5, 20], // minutes between random toys (min, max)
 		randomToyTypes: ["ball", "mouse", "laser", "butterfly", "treat"],
-		catTree: false,           // true or { side: "left"|"right", x: px, height: 0.45 }
+		catTree: false,           // true, "left"|"right"|"center" or { position, x, height, levels, width, reach, pompom, colors } (see README)
 		rod: true,                // touch & drag anywhere = fishing rod
 		rodLength: 110,
 		rodLinger: 5,             // seconds the rod stays after you let go
@@ -420,6 +420,26 @@
 
 	// ------------------------------------------------------------- cat tree
 
+	// Reads a length from the config: px number, "40%" / "300px" string, or a fraction (0..1) of total.
+	const cfgLen = function (v, total) {
+		if (v == null || v === "") return null;
+		if (typeof v === "string") {
+			const n = parseFloat(v);
+			if (isNaN(n)) return null;
+			return /%\s*$/.test(v) ? n / 100 * total : n;
+		}
+		if (typeof v !== "number" || isNaN(v)) return null;
+		return v >= 0 && v <= 1 ? v * total : v;
+	};
+
+	const TREE_COLORS = {
+		outline: "#3a3a3a",   // dark edge around everything
+		sisal: "#cdbd9c",     // trunk rope, light stripe
+		sisalDark: "#bfae8c", // trunk rope, dark stripe
+		board: "#8c8c8c",     // levels
+		boardShade: "#6e6e6e" // underside of the levels
+	};
+
 	E.layoutTree = function () {
 		const S = this.S;
 		let tc = this.cfg.catTree;
@@ -427,65 +447,105 @@
 		this.tree = null;
 		if (!tc) return;
 		if (tc === true) tc = {};
-		const side = tc.side === "right" ? "right" : "left";
-		const dir = side === "left" ? 1 : -1; // platforms reach toward the middle
-		const X = tc.x != null ? tc.x : (side === "left" ? 36 * S : this.W - 36 * S);
-		const F = this.floorY;
-		let H = tc.height != null ? tc.height : 0.45;
-		if (H <= 1) H *= this.H;
-		H = Math.max(90 * S, Math.min(H, this.H - 30 * S));
-		const span = function (a, b) { return dir > 0 ? [X + a, X + b] : [X - b, X - a]; };
-		const p1 = span(-4 * S, 28 * S), p2 = span(-34 * S, 4 * S), p3 = span(-16 * S, 16 * S);
-		const plats = [
-			{ id: "tree:1", y: Math.round(F - 0.34 * H), x1: p1[0], x2: p1[1] },
-			{ id: "tree:2", y: Math.round(F - 0.67 * H), x1: p2[0], x2: p2[1] },
-			{ id: "tree:3", y: Math.round(F - H), x1: p3[0], x2: p3[1], bed: true }
-		];
-		const L = 0.22 * H;
-		const ax = X + dir * 13 * S, ay = F - H + 5 * S;
-		this.tree = { X: X, F: F, H: H, dir: dir, plats: plats, pompom: { kind: "pompom", ax: ax, ay: ay, L: L, th: 0, om: 0, x: ax, y: ay + L, dead: false } };
-		const self = this, pp = this.tree.pompom;
-		pp.onCatch = function (cat) { pp.om += cat.cat.facing * rand(2.5, 4.5); if (chance(0.25)) cat.emote("note"); };
+		if (typeof tc === "string") tc = { position: tc };
+		let pos = String(tc.position || tc.side || "left").toLowerCase();
+		if (pos === "centre" || pos === "middle") pos = "center";
+		if (pos !== "right" && pos !== "center") pos = "left";
+		const F = this.floorY - (cfgLen(tc.bottom, this.H) || 0);
+		const wf = clamp(Number(tc.width) || 1, 0.5, 2.5);
+		const col = Object.assign({}, TREE_COLORS, tc.colors || {});
+
+		// height and number of levels (she needs room to sit between two levels)
+		let H = cfgLen(tc.height, this.H);
+		if (H == null) H = 0.45 * this.H;
+		H = Math.max(90 * S, Math.min(H, F - 30 * S));
+		let n = Math.round(Number(tc.levels) || 3);
+		n = clamp(n, 1, Math.max(1, Math.min(6, Math.floor(H / (26 * S)))));
+
+		// where the trunk stands
+		let X = cfgLen(tc.x, this.W);
+		if (X == null) X = pos === "left" ? 36 * S : pos === "right" ? this.W - 36 * S : this.W / 2;
+		X += Number(tc.offset) || 0;
+		// which way the levels reach: toward the middle of the screen unless told otherwise
+		let dir;
+		if (tc.reach === "left") dir = -1;
+		else if (tc.reach === "right") dir = 1;
+		else dir = X > this.W / 2 + 1 ? -1 : 1;
+
+		// the levels, alternating front and back, the top one is a bed above the trunk
+		const sw = function (a, b) { return [a * S * wf, b * S * wf]; };
+		const shapes = [sw(-4, 28), sw(-34, 4)];
+		const rel = [];
+		for (let i = 0; i < n; i++) {
+			const yy = Math.round(F - H * (i + 1) / n);
+			rel.push({ id: "tree:" + (i + 1), y: yy, s: i === n - 1 ? sw(-16, 16) : shapes[i % 2], bed: i === n - 1 });
+		}
+		// keep the whole tree on screen
+		let lo = -22 * S * wf, hi = 22 * S * wf;
+		rel.forEach(function (p) {
+			const a = dir > 0 ? p.s[0] : -p.s[1], b = dir > 0 ? p.s[1] : -p.s[0];
+			lo = Math.min(lo, a); hi = Math.max(hi, b);
+		});
+		X = clamp(X, -lo + 2 * S, this.W - hi - 2 * S);
+		const plats = rel.map(function (p) {
+			const x1 = dir > 0 ? X + p.s[0] : X - p.s[1], x2 = dir > 0 ? X + p.s[1] : X - p.s[0];
+			const o = { id: p.id, y: p.y, x1: Math.round(x1), x2: Math.round(x2) };
+			if (p.bed) o.bed = true;
+			return o;
+		});
+		const top = plats[plats.length - 1];
+
+		let pompom = null;
+		if (tc.pompom !== false) {
+			const L = Math.min(0.22 * H, (H / n) * 0.75);
+			const ax = X + dir * 13 * S * wf, ay = top.y + 5 * S;
+			pompom = { kind: "pompom", ax: ax, ay: ay, L: L, th: 0, om: 0, x: ax, y: ay + L, dead: false };
+			pompom.onCatch = function (cat) { pompom.om += cat.cat.facing * rand(2.5, 4.5); if (chance(0.25)) cat.emote("note"); };
+		}
+		this.tree = { X: X, F: F, H: H, dir: dir, plats: plats, top: top.id, low: plats[0].id, pompom: pompom };
 
 		// draw it once, in pixel blocks of size S
-		const left = Math.min(p1[0], p2[0], p3[0], X - 20 * S) - 2 * S;
-		const right = Math.max(p1[1], p2[1], p3[1], X + 20 * S) + 2 * S;
-		const top = F - H - 8 * S;
-		const cv = makeCanvas(Math.ceil(right - left), Math.ceil(F - top + S));
+		const left = X + lo - 2 * S;
+		const right = X + hi + 2 * S;
+		const cTop = top.y - 8 * S;
+		const cv = makeCanvas(Math.ceil(right - left), Math.ceil(F - cTop + S));
 		const g = cv.getContext("2d");
-		const R = function (x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x - left), Math.round(y - top), Math.round(w), Math.round(h)); };
+		const R = function (x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x - left), Math.round(y - cTop), Math.round(w), Math.round(h)); };
 		const post = function (cx, y1, y2) {
-			R(cx - 3 * S - 1, y1, 6 * S + 2, y2 - y1, "#3a3a3a");
-			for (let y = y1; y < y2; y += S) R(cx - 3 * S, y, 6 * S, S, Math.floor((y - y1) / S) % 2 ? "#bfae8c" : "#cdbd9c");
+			R(cx - 3 * S - 1, y1, 6 * S + 2, y2 - y1, col.outline);
+			for (let y = y1; y < y2; y += S) R(cx - 3 * S, y, 6 * S, S, Math.floor((y - y1) / S) % 2 ? col.sisalDark : col.sisal);
 		};
-		// plain grey boards
 		const board = function (x1, y, x2, h) {
-			R(x1 - 1, y - 1, x2 - x1 + 2, h + 2, "#3a3a3a");
-			R(x1, y, x2 - x1, h, "#8c8c8c");
-			R(x1, y + h - S, x2 - x1, S, "#6e6e6e");
+			R(x1 - 1, y - 1, x2 - x1 + 2, h + 2, col.outline);
+			R(x1, y, x2 - x1, h, col.board);
+			R(x1, y + h - S, x2 - x1, S, col.boardShade);
 		};
-		post(X, F - H + 4 * S, F - 3 * S);
-		board(X - 22 * S, F - 3 * S, X + 22 * S, 3 * S);
+		post(X, top.y + 4 * S, F - 3 * S);
+		board(X - 22 * S * wf, F - 3 * S, X + 22 * S * wf, 3 * S);
 		plats.forEach(function (p) { board(p.x1, p.y, p.x2, 4 * S); });
 		cv.className = "hildegard-sprite";
-		cv.style.transform = "translate3d(" + Math.round(left) + "px," + Math.round(top) + "px,0)";
+		cv.style.transform = "translate3d(" + Math.round(left) + "px," + Math.round(cTop) + "px,0)";
 		this.treeHost.appendChild(cv);
 
 		// the dangling pompom
-		pp.lineEl = document.createElement("div");
-		pp.lineEl.className = "hildegard-pompom-line";
-		pp.lineEl.style.height = Math.round(L) + "px";
-		pp.ballEl = pixelArt([".HhH.", "HhHHH", "HHHhH", "HhHHH", ".HHH."], TOY_PAL, S);
-		pp.ballEl.className = "hildegard-sprite";
-		this.treeHost.appendChild(pp.lineEl);
-		this.treeHost.appendChild(pp.ballEl);
+		if (pompom) {
+			pompom.lineEl = document.createElement("div");
+			pompom.lineEl.className = "hildegard-pompom-line";
+			pompom.lineEl.style.height = Math.round(pompom.L) + "px";
+			pompom.ballEl = pixelArt([".HhH.", "HhHHH", "HHHhH", "HhHHH", ".HHH."], TOY_PAL, S);
+			pompom.ballEl.className = "hildegard-sprite";
+			this.treeHost.appendChild(pompom.lineEl);
+			this.treeHost.appendChild(pompom.ballEl);
+		}
 		if (this.surfaces) this.refreshSurfaces();
 	};
 
 	E.updateTree = function (dt) {
 		const t = this.tree;
 		if (!t) return;
-		const p = t.pompom, g = 1800 * this.S / 4;
+		const p = t.pompom;
+		if (!p) return;
+		const g = 1800 * this.S / 4;
 		p.om += (-(g / p.L) * Math.sin(p.th) - 0.7 * p.om) * dt;
 		p.om += (Math.random() - 0.5) * dt * 0.6; // a draft in the room
 		p.th += p.om * dt;
@@ -498,6 +558,7 @@
 		const t = this.tree;
 		if (!t) return;
 		const p = t.pompom;
+		if (!p) return;
 		p.lineEl.style.transform = "translate3d(" + Math.round(p.ax) + "px," + Math.round(p.ay) + "px,0) rotate(" + (-p.th * 57.3).toFixed(1) + "deg)";
 		const w = p.ballEl.width;
 		p.ballEl.style.transform = "translate3d(" + Math.round(p.x - w / 2) + "px," + Math.round(p.y - w / 3) + "px,0)";
@@ -1783,7 +1844,7 @@
 	E.bSleep = function* (here) {
 		const a = this.activity();
 		if (!here) {
-			const spot = this.tree && chance(0.4) ? { surf: "tree:3", x: this.tree.X } : this.randomSpot(0.7);
+			const spot = this.tree && chance(0.4) ? { surf: this.tree.top, x: this.tree.X } : this.randomSpot(0.7);
 			yield* this.goTo(spot.surf, spot.x, 13 * this.S);
 		}
 		// ritual, a little different every time
@@ -1880,7 +1941,7 @@
 		const n = Math.floor(rand(2, 6));
 		for (let i = 0; i < n && this.tree; i++) {
 			const a = this.activity();
-			const act = weighted({ scratch: 3, climb: 2.5, pompom: 0.6 + 2.6 * a, romp: 0.2 + 2.4 * a * a, lounge: 0.4 + 1.4 * (1 - a) });
+			const act = weighted({ scratch: 3, climb: 2.5, pompom: t.pompom ? 0.6 + 2.6 * a : 0, romp: 0.2 + 2.4 * a * a, lounge: 0.4 + 1.4 * (1 - a) });
 			this.doing = "tree " + act;
 			if (act === "scratch") yield* this.scratchPost();
 			else if (act === "climb") {
@@ -1902,11 +1963,11 @@
 					const x = id === "floor" ? t.X + rand(-30, 30) * S : rand(s.x1 + 9 * S, s.x2 - 9 * S);
 					yield* this.goTo(id, x, rand(40, 60) * S);
 					if (chance(0.3)) yield* this.wait(rand(0.2, 0.6), "crouch", { wiggle: 1, head: { eyes: "wide", ears: "flat" } }, "zoom");
-					if (chance(0.2) && this.cat.surf === "tree:1") { t.pompom.maxTime = rand(2, 4); yield* this.hunt(t.pompom); }
+					if (t.pompom && chance(0.2) && this.cat.surf === t.low) { t.pompom.maxTime = rand(2, 4); yield* this.hunt(t.pompom); }
 				}
 				yield* this.wait(rand(0.6, 1.5), "sitFront", { head: { eyes: "wide" } }, "puff");
 			} else {
-				if (yield* this.goTo("tree:3", t.X + rand(-4, 4) * S, 15 * S)) {
+				if (yield* this.goTo(t.top, t.X + rand(-4, 4) * S, 15 * S)) {
 					if (chance(0.5)) yield* this.bNap();
 					else yield* this.wait(rand(4, 10), "loaf", { head: { eyes: "half" } }, "sit");
 				}

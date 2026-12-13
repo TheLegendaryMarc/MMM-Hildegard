@@ -66,7 +66,7 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `randomToys` | `true` | Spielzeug wird zu zufälligen Zeiten ins Bild geworfen. |
 | `randomToyInterval` | `[5, 20]` | Minuten zwischen zwei zufälligen Spielzeugen (min, max). |
 | `randomToyTypes` | alle | Welche Spielzeuge: `"ball"`, `"mouse"`, `"laser"`, `"butterfly"`, `"treat"`. |
-| `catTree` | `false` | Kratzbaum anzeigen. `true` oder `{ side: "left" \| "right", x: 300, height: 0.45 }` (`height` als Anteil der Bildschirmhöhe oder in px). Steht er rechts, die Spielzeugkiste mit `toyBoxPosition` nach links legen. |
+| `catTree` | `false` | Kratzbaum anzeigen: `true` (links), `"left"`, `"right"`, `"center"` oder ein Objekt mit den Einstellungen unten. Steht er rechts, die Spielzeugkiste mit `toyBoxPosition` nach links legen. |
 | `rod` | `true` | Spielangel per Ziehen: der Faden hängt direkt am Finger, ohne Stab. Schaltet auf der Seite das Wischen/Scrollen per Touch ab. |
 | `rodLength` | `110` | Schnurlänge (bei `scale: 4`). |
 | `rodLinger` | `5` | Sekunden, die die Angel nach dem Loslassen noch hängt. |
@@ -89,6 +89,28 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |
 | `debugHour` | `null` | Uhrzeit vortäuschen (0–24), zum Testen. |
 | `timeScale` | `1` | Zeitraffer für Schlaf- und Sitzdauern, zum Testen. |
+
+### Kratzbaum einstellen
+
+```js
+catTree: {
+	position: "right",   // "left", "right" oder "center"
+	x: "70%",            // genaue Stelle des Stamms: px (300), Prozent ("70%") oder Anteil (0.7)
+	offset: 0,           // zusätzlich um so viele px verschieben (negativ = nach links)
+	height: 0.5,         // Höhe: Anteil der Bildschirmhöhe (0.5) oder px (400)
+	levels: 4,           // Anzahl Etagen inkl. Liegefläche oben (1–6)
+	width: 1.2,          // Breite der Etagen (0.5–2.5)
+	reach: "left",       // in welche Richtung die Etagen ragen (Standard: zur Bildschirmmitte)
+	bottom: 0,           // Abstand über dem Boden: px oder Anteil der Bildschirmhöhe
+	pompom: true,        // baumelnder Pompon oben
+	colors: {            // Farben, einzeln überschreibbar
+		board: "#8c8c8c", boardShade: "#6e6e6e",
+		sisal: "#cdbd9c", sisalDark: "#bfae8c", outline: "#3a3a3a"
+	}
+}
+```
+
+Alles ist optional. `x` hat Vorrang vor `position`; `position` bestimmt dann nur den Standard für `reach`. Der Baum bleibt immer ganz im Bild. Damit Hildegard zwischen zwei Etagen sitzen kann, gibt es nur so viele Etagen, wie in die Höhe passen. Die alte Schreibweise `{ side: "left", x: 300, height: 0.45 }` funktioniert weiter.
 
 ### Farben anpassen
 
@@ -122,7 +144,7 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 ## Demo ohne MagicMirror
 
 `demo/index.html` im Browser öffnen. Dort gibt es Fake-Module, einen Uhrzeit-Regler und einen Zeitraffer.
-URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right` oder `tree=0` für ohne Kratzbaum).
+URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree=center` oder `tree=0` für ohne Kratzbaum; dazu `treex=40%25`, `treeh=0.6`, `levels=4`, `pompom=0`).
 
 ## Raspberry Pi 4
 
