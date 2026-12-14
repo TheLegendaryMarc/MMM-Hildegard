@@ -400,8 +400,9 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 30))) return;
 			const dir = roomySide(this);
-			const cam = grow(this.prop(CAMERA, { x: c.x + dir * 28 * S, y: this.floorY }), 0.6, 0.4);
+			const cam = this.prop(CAMERA, { x: c.x + dir * 28 * S, y: this.floorY });
 			cam.flip = -dir;
+			yield* this.deliver(cam);
 			c.facing = dir;
 			this.lookAt(cam.x, cam.y - 8 * S);
 			yield* this.hold(1, "sit", { head: { eyes: "open" } }, "up");
@@ -621,10 +622,11 @@
 			const dir = roomySide(this);
 			c.facing = dir;
 			const kx = c.x + dir * 13 * S;
-			const ck = this.prop(COOKIE, { x: kx, y: -8 * S, fall: true, floorOnly: true, bounce: 0.3 });
+			const ck = this.prop(COOKIE, { x: kx, y: this.floorY, fall: true, floorOnly: true });
+			yield* this.deliver(ck, { pose: "sit", opts: { head: { eyes: "wide" } } });
 			this.lookAt(ck);
 			let w = 0;
-			while (!ck.surf && w < 3) { this.setPose("sit", { head: { eyes: "wide" } }, "up"); w += yield; }
+			while (!ck.surf && w < 1) { this.setPose("sit", { head: { eyes: "wide" } }, "up"); w += yield; }
 			yield* this.hold(0.6, "sit", { head: { eyes: "open" } }, "up");
 			yield* this.hold(1, "eat", { dip: 0, head: { eyes: "half" } }, "up");
 			// tap, tap ... crack
@@ -673,7 +675,8 @@
 			if (!(yield* onFloor(this, 24))) return;
 			const dir = roomySide(this);
 			const bx = c.x + dir * 22 * S;
-			const ban = grow(this.prop(BANANA, { x: bx, y: this.floorY }), 0.5, 0.5);
+			const ban = this.prop(BANANA, { x: bx, y: this.floorY });
+			yield* this.deliver(ban);
 			let ringing = true, rt = 0;
 			ban.update = (function (up) {
 				return function (q, dt) {
@@ -826,6 +829,7 @@
 			yield* this.hold(0.6, "stand", { head: { eyes: "wide" } }, "up");
 			this.lookNo();
 			const helmet = this.wear("fire");
+			yield* this.deliverWear(helmet, { pose: "stand", opts: { head: { eyes: "wide" } } });
 			this.say("Feuerwehr!", 1.4);
 			yield* this.hold(1, "sitFront", { head: { look: 2, eyes: "open" } }, "up");
 			// the ladder extends upward
@@ -997,8 +1001,9 @@
 			const fx = c.x + dir * 30 * S;
 			const frames = [fridgeRows(0, true), fridgeRows(1, true), fridgeRows(2, true), fridgeRows(2, false)];
 			const fs = Math.round(S * 1.5);
-			const fr = grow(this.prop(frames, { x: fx, y: this.floorY, layer: "back", scale: fs }), 0.7, 0.5);
+			const fr = this.prop(frames, { x: fx, y: this.floorY, layer: "back", scale: fs });
 			fr.flip = dir > 0 ? 1 : -1;
+			yield* this.deliver(fr, { pose: "sit", opts: { head: { eyes: "wide" } } });
 			this.lookAt(fx, this.floorY - 14 * S);
 			yield* this.hold(1.4, "sit", { head: { eyes: "wide" } }, "up");
 			this.lookNo();
@@ -1081,11 +1086,12 @@
 			const bx = c.x + dir * 16 * S, by = this.floorY;
 			this.dim(0.45, 2);
 			const halo = glow(this, "rgba(176,107,255,0.55)", 30 * S, 30 * S, { x: bx, y: by - 8 * S, layer: "back", op: 0 });
-			const ball = grow(this.prop([ballRows(0), ballRows(1), ballRows(2), ballRows(3)], { x: bx, y: by }), 0.8, 0.4);
+			const ball = this.prop([ballRows(0), ballRows(1), ballRows(2), ballRows(3)], { x: bx, y: by });
+			yield* this.deliver(ball);
 			let spin = 0.25;
 			ball.update = (function (up) { return function (q, dt) { if (up) up.call(this, q, dt); q.frame = Math.floor(q.t / spin) % 4; }; })(ball.update);
 			halo.update = function (p) { p.op = Math.min(1, p.t / 1.5) * (0.55 + Math.sin(p.t * 2) * 0.2); };
-			this.wear("turban");
+			yield* this.deliverWear(this.wear("turban"));
 			yield* this.hold(1.4, "sitFront", { head: { look: 2, eyes: "half" } }, "sit");
 			this.say("Ich sehe ...", 1.8);
 			yield* this.hold(4, "sitUp", {}, "up", function (e) {
@@ -1238,9 +1244,11 @@
 			if (!(yield* onFloor(this, 34))) return;
 			const dir = roomySide(this);
 			const px = c.x + dir * 30 * S;
-			const pool = grow(this.prop([poolRows(0), poolRows(1), poolRows(2)], { x: px, y: this.floorY + 1, layer: "back" }), 0.7, 0.5);
+			const pool = this.prop([poolRows(0), poolRows(1), poolRows(2)], { x: px, y: this.floorY + 1, layer: "back" });
+			const duck = this.prop(DUCK, { x: px + dir * 6 * S, y: this.floorY - 4 * S, scale: Math.max(2, S - 1) });
+			// Meow Prime delivers the paddling pool, duck included
+			yield* this.deliver([pool, duck]);
 			pool.update = (function (up) { return function (q, dt) { if (up) up.call(this, q, dt); q.frame = Math.floor(q.t * 3) % 3; }; })(pool.update);
-			const duck = this.prop(DUCK, { x: px + dir * 6 * S, y: this.floorY - 4 * S, fadeIn: 1, scale: Math.max(2, S - 1) });
 			duck.update = function (q) { q.y = this.floorY - 4 * S + Math.sin(q.t * 2.5) * 0.6 * S; q.x = px + dir * 6 * S + Math.sin(q.t * 0.6) * 4 * S; q.rot = Math.sin(q.t * 2.5) * 6; };
 			c.facing = dir;
 			this.lookAt(px, this.floorY - 3 * S);
@@ -1315,7 +1323,8 @@
 			const x1 = clamp(cx + side * 22 * S, sr[0], sr[1]);
 			if (!(yield* this.goTo(go, x1, 14 * S))) return;
 			this.lookAt(cx, (r.top + r.bottom) / 2);
-			this.wear("monocle");
+			yield* this.deliverWear(this.wear("monocle"));
+			this.lookAt(cx, (r.top + r.bottom) / 2);
 			const lines = ["Hmm.", "Interessant ...", "Diese Ziffern ...", "Sehr ... zeitlos."];
 			for (let i = 0; i < lines.length; i++) {
 				this.say(lines[i], 2);
@@ -1456,8 +1465,9 @@
 			const fr = this.surfRange(this.surfaces.floor);
 			const dir = roomySide(this);
 			c.facing = dir;
-			const kite = this.prop(kiteRows(), { x: c.x + dir * 12 * S, y: this.floorY, fadeIn: 0.7 });
+			const kite = this.prop(kiteRows(), { x: c.x + dir * 12 * S, y: this.floorY });
 			kite.rot = dir * 80;
+			yield* this.deliver(kite);
 			// string: a thin line from her mouth to the kite
 			const sd = document.createElement("div");
 			sd.style.cssText = "width:100px;height:" + Math.max(1, Math.round(S / 4)) + "px;background:rgba(235,235,235,0.75)";

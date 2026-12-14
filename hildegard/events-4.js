@@ -142,7 +142,7 @@
 			const S = this.S, c = this.cat;
 			const sp = this.raisedSpot({ module: true }) || this.raisedSpot();
 			if (sp) yield* this.goTo(sp.surf, sp.x, 15 * S);
-			this.wear("helmet", { fadeIn: 0.5 });
+			yield* this.deliverWear(this.wear("helmet"), { pose: "sitFront", opts: { head: { look: 2, eyes: "wide" } }, tail: "up" });
 			sparkle(this, c.x, c.y - 18 * S, 5);
 			yield* this.hold(1.2, "sitFront", { head: { look: 2, eyes: "wide" } }, "up");
 			this.say("3 ... 2 ... 1 ...", 2.2);
@@ -213,7 +213,8 @@
 			if (!(yield* onFloor(this, 22))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			c.facing = dir;
-			const ch = popIn(this.prop(CHART, { x: c.x + dir * 15 * S, y: this.floorY }), 0.45);
+			const ch = this.prop(CHART, { x: c.x + dir * 15 * S, y: this.floorY });
+			yield* this.deliver(ch);
 			yield* this.hold(0.8, "sit", { head: { eyes: "open", look: 1 } }, "sit");
 			this.say("Fischaktie ...", 1.8);
 			// up and up: she watches happily
@@ -263,8 +264,9 @@
 			const ps = Math.max(2, S - 1);
 			for (let i = 1; i <= n; i++) prints.push(fadeLater(this.prop(PRINT, { x: x0 + dir * i * step, y: this.floorY - (i % 2) * 1, scale: ps, layer: "back", op: 0.8 }), 0.5 + i * 0.12, 0.3));
 			for (let i = n - 1; i >= 0; i--) prints.push(fadeLater(this.prop(PRINT, { x: x0 + dir * (i * step + 2 * S), y: this.floorY - 2 - (i % 2), scale: ps, layer: "back", op: 0.8 }), 0.5 + (2 * n - i) * 0.12, 0.3));
-			this.wear("detective", { fadeIn: 0.4 });
-			const glass = this.wear("glass", { rows: GLASS, ax: 1 * S, ay: 1 * S, at: [26, 8], fadeIn: 0.4 });
+			const hat = this.wear("detective");
+			const glass = this.wear("glass", { rows: GLASS, ax: 1 * S, ay: 1 * S, at: [26, 8] });
+			yield* this.deliverWear([hat, glass]);
 			let sniff = 0;
 			glass.update = function (p) { nearHead(self, p, 12, 4 + Math.sin(p.t * 2.6) * 0.8 * sniff); };
 			yield* this.hold(0.8, "sitFront", { head: { look: 2, eyes: "open" } }, "sit");
@@ -310,7 +312,8 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 18))) return;
 			yield* this.hold(0.8, "sitFront", { head: { look: 2 } }, "sit");
-			const bell = this.wear("hantel", { rows: BELL, at: [16, 13], fadeIn: 0.4 });
+			const bell = this.wear("hantel", { rows: BELL, at: [16, 13] });
+			yield* this.deliverWear(bell);
 			yield* this.hold(0.9, "sitUp", { paws: "hold", head: { look: 2, eyes: "open" } }, "up");
 			const reps = Math.floor(rand(4, 7));
 			// the bar travels smoothly; her paws go hold -> halfway -> up
@@ -373,7 +376,8 @@
 			if (!(yield* onFloor(this, 24))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			c.facing = dir;
-			const wand = this.wear("wand", { rows: WAND, ax: 3 * S, ay: 3 * S, at: [25, 10], fadeIn: 0.4 });
+			const wand = this.wear("wand", { rows: WAND, ax: 3 * S, ay: 3 * S, at: [25, 10] });
+			yield* this.deliverWear(wand);
 			yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "sit");
 			// first trick: a ball out of thin air
 			const ball = this.spawnToy("ball");
@@ -488,7 +492,8 @@
 			const sp = chance(0.5) ? this.raisedSpot() : null;
 			if (sp) yield* this.goTo(sp.surf, sp.x, 14 * S);
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
-			const book = this.wear("buch", { rows: BOOK, at: [15.5, 15], fadeIn: 0.4 });
+			const book = this.wear("buch", { rows: BOOK, at: [15.5, 15] });
+			yield* this.deliverWear(book);
 			yield* this.hold(0.7, "sitUp", { paws: "hold", head: { look: 2 } }, "up");
 			this.say("„Fisch“, Band 1", 1.8);
 			book.frame = 1;
@@ -551,16 +556,14 @@
 			if (!(yield* this.goTo(best, x0 + dir * 4 * S, 15 * S))) return;
 			// the ship rises out of the waves
 			const waves = this.prop(WAVES, { x: x0, y: s.y + 1 * S, op: 0.85, fadeIn: 0.6 });
-			const front = this.prop(HE.boxArt.front, { x: x0, y: s.y, fadeIn: 0.6 });
-			const back = this.prop(HE.boxArt.back, { x: x0, y: s.y - 8 * S, layer: "back", fadeIn: 0.6 });
-			const sail = this.prop(SAIL, { x: x0 - dir * 6 * S, y: s.y - 9 * S, layer: "back", fadeIn: 0.6 });
+			const front = HE.boxFront ? this.prop(HE.boxFront(this), { w: 32 * S, h: 9 * S, x: x0, y: s.y }) : this.prop(HE.boxArt.front, { x: x0, y: s.y });
+			const back = this.prop(HE.boxArt.back, { x: x0, y: s.y - 8 * S, layer: "back" });
+			const sail = this.prop(SAIL, { x: x0 - dir * 6 * S, y: s.y - 9 * S, layer: "back" });
 			sail.flip = dir;
 			const ship = [front, back, sail];
-			yield* this.hold(0.6, "stand", { head: { eyes: "open" } }, "up", function (e) {
-				const k = 1 - easeOut(e / 0.6);
-				front.y = s.y + k * 4 * S; back.y = s.y - 8 * S + k * 4 * S; sail.y = s.y - 9 * S + k * 4 * S;
-			});
-			this.wear("patch", { fadeIn: 0.4 });
+			// Meow Prime delivers the ship (a box with a sail), then the eye patch
+			yield* this.deliver(ship, { pose: "stand", opts: { head: { eyes: "open" } } });
+			yield* this.deliverWear(this.wear("patch"));
 			yield* this.hold(0.4, "stand", { head: { eyes: "open" } }, "up");
 			c.facing = -dir;
 			yield* this.jumpArc(best, x0, { noCrouch: true, apex: 8 * S, T: 0.35 });
@@ -658,7 +661,7 @@
 		id: "ninja", n: 50, title: "Ninja",
 		run: function* () {
 			const S = this.S, c = this.cat, el = this.catEl;
-			this.wear("band", { fadeIn: 0.4 });
+			yield* this.deliverWear(this.wear("band"));
 			yield* this.hold(0.8, "crouch", { head: { eyes: "half" } }, "back");
 			this.say("Hai!", 0.9);
 			yield* this.hold(0.6, "crouch", { head: { eyes: "half", ears: "flat" } }, "back");
@@ -729,7 +732,8 @@
 			if (!(yield* onFloor(this, 20))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			c.facing = dir;
-			const fl = popIn(this.prop(FLOWER, { x: c.x + dir * 13 * S, y: this.floorY }), 0.4);
+			const fl = this.prop(FLOWER, { x: c.x + dir * 13 * S, y: this.floorY });
+			yield* this.deliver(fl);
 			// each growth step springs up a little
 			let g = 1;
 			animate(fl, function (q, dt) { if (g < 0.5) { g += dt; q.sy = 0.8 + 0.2 * easeBack(g / 0.5); q.sx = 1.1 - 0.1 * easeBack(g / 0.5); } });
@@ -883,7 +887,8 @@
 		run: function* () {
 			const S = this.S, c = this.cat, W = this.W, H = this.H;
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
-			const phone = this.wear("handy", { rows: PHONE, at: [25, 6], fadeIn: 0.4 });
+			const phone = this.wear("handy", { rows: PHONE, at: [25, 6] });
+			yield* this.deliverWear(phone);
 			yield* this.hold(1, "sitUp", { paws: "right", head: { turn: 1, eyes: "open" } }, "up");
 			// finding the right angle: the phone drifts a little
 			yield* this.hold(1.2, "sitUp", { paws: "right", head: { turn: 0, look: 2, eyes: "happy" } }, "up", function (e) {
@@ -943,7 +948,8 @@
 			}
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const sx = c.x + dir * 15 * S;
-			const man = popIn(this.prop(SNOWMAN, { x: sx, y: this.floorY }), 0.5);
+			const man = this.prop(SNOWMAN, { x: sx, y: this.floorY });
+			yield* this.deliver(man);
 			let sq = 1;
 			animate(man, function (q, dt) { if (sq < 0.4) { sq += dt; const k = easeBack(sq / 0.4); q.sx = 1.12 - 0.12 * k; q.sy = 0.88 + 0.12 * k; } });
 			c.facing = dir;
@@ -1007,11 +1013,16 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 30))) return;
 			const rug = this.prop(RUG, { x: c.x, y: this.floorY + 1, layer: "back" });
-			rug.sx = 0.05;
+			rug.k = 0;
+			// Meow Prime brings the rolled-up rug and the sandwich; then the rug rolls out
+			const dir = c.facing;
+			const roll = this.prop([".RW.", "RWRW", "WRWR", ".WR."], { x: c.x, y: this.floorY + 1, layer: "back" });
+			const sw = this.prop(SANDWICH, { x: c.x + dir * 13 * S, y: this.floorY });
+			yield* this.deliver([roll, sw], { pose: "stand", opts: { head: { eyes: "open" } } });
+			rug.sx = 0.05; rug.k = 1;
+			roll.update = function (p) { p.op = 1 - rug.sx; p.sx = 1 + rug.sx * 3; p.sy = 1 - rug.sx * 0.7; if (rug.sx >= 0.95) this.killProp(p); };
 			yield* this.hold(1.2, "stand", { head: { eyes: "open" } }, "up", function (e) { rug.sx = Math.max(0.05, easeBack(e / 1.2)); });
 			rug.sx = 1;
-			const dir = c.facing;
-			const sw = popIn(this.prop(SANDWICH, { x: c.x + dir * 13 * S, y: this.floorY }), 0.4);
 			yield* this.hold(0.8, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 			this.say("Mahlzeit.", 1.5);
 			yield* this.hold(1.5, "sitFront", { head: { look: 2 } }, "sit");
@@ -1046,15 +1057,16 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 22))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const j = this.prop(JELLY, { x: c.x + dir * 13 * S, y: -10 * S, fall: true, floorOnly: true, op: 0.92 });
+			const j = this.prop(JELLY, { x: c.x + dir * 13 * S, y: this.floorY, fall: true, floorOnly: true, op: 0.92 });
 			let wob = 0;
 			j.update = function (p, dt) { wob = Math.max(0, wob - dt * 0.35); const v = Math.sin(p.t * 14) * wob; p.sx = 1 + v * 0.18; p.sy = 1 - v * 0.18; };
 			// plop: a big squash and a few green drops
 			j.onLand = function (p) { wob = 1.4; sparkle(this, p.x, p.y - 2 * S, 5, ["f"], 0.6); };
 			c.facing = dir;
 			this.lookAt(j);
+			yield* this.deliver(j, { wobble: false });
 			let w = 0;
-			while (!j.surf && w < 3) w += yield;
+			while (!j.surf && w < 1) w += yield;
 			c.sy = 0.9;
 			yield* this.hold(1.6, "sit", { head: { eyes: "wide" } }, "puff");
 			this.holdScale = true;
@@ -1098,7 +1110,8 @@
 			}
 			yield* this.hold(0.6, "sitFront", { head: { look: 2, eyes: "half", ears: "flat" } }, "sit");
 			// the umbrella pops open
-			const um = this.wear("schirm", { rows: UMBRELLA, ax: 6.5 * S, ay: 9.5 * S, at: [24, 13], fadeIn: 0.3 });
+			const um = this.wear("schirm", { rows: UMBRELLA, ax: 6.5 * S, ay: 9.5 * S, at: [24, 13] });
+			yield* this.deliverWear(um);
 			yield* this.hold(0.5, "sitUp", { paws: "right", head: { look: 2, eyes: "half" } }, "sit", function (e) { um.frame = e < 0.25 ? 0 : 1; });
 			um.frame = 2;
 			c.sy = 0.95;
@@ -1127,7 +1140,8 @@
 		run: function* () {
 			const S = this.S, c = this.cat;
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
-			const ice = this.wear("eis", { rows: ICE, at: [16, 13], fadeIn: 0.4 });
+			const ice = this.wear("eis", { rows: ICE, at: [16, 13] });
+			yield* this.deliverWear(ice);
 			yield* this.hold(0.6, "sitUp", { paws: "hold", head: { look: 2, eyes: "happy" } }, "up");
 			// licking: the cone goes up to her mouth and back in soft arcs
 			const L = 6 * 0.6;

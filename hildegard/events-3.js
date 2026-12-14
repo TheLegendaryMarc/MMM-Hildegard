@@ -328,8 +328,11 @@
 			if (!(yield* onFloor(this, 24))) return;
 			const hat = this.bdayHat ? null : this.wear("party");
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const cake = FX.popIn(this.prop(CAKE, { x: c.x + dir * 15 * S, y: this.floorY }), 0.55);
+			const cake = this.prop(CAKE, { x: c.x + dir * 15 * S, y: this.floorY });
 			cake.update = function (p) { if (p.frame < 2) p.frame = Math.floor(p.t * 6) % 2; };
+			// Meow Prime brings the cake and the party hat
+			yield* this.deliver(cake, { pose: "sitFront", opts: { head: { eyes: "wide", look: 2 } }, tail: "up" });
+			if (hat) yield* this.deliverWear(hat);
 			yield* this.hold(1.2, "sitFront", { head: { eyes: "wide", look: 2 } }, "up");
 			this.confetti(45, 5);
 			this.say("Miau! Geburtstag!", 2.2);
@@ -894,7 +897,8 @@
 			if (!(yield* onFloor(this, 0))) return;
 			const fr = this.surfRange(this.surfaces.floor);
 			const bx = c.x < this.W / 2 ? fr[0] + 6 * S : fr[1] - 6 * S;
-			const basket = FX.popIn(this.prop(BASKET, { x: bx, y: this.floorY, layer: "front" }), 0.5);
+			const basket = this.prop(BASKET, { x: bx, y: this.floorY, layer: "front" });
+			yield* this.deliver(basket, { pose: "stand", opts: { head: { eyes: "wide" } } });
 			const n = 3 + (chance(0.5) ? 1 : 0);
 			const eggs = [];
 			yield* this.hold(0.4, "stand", { head: { eyes: "wide" } }, "up");
@@ -966,8 +970,10 @@
 			if (!(yield* onFloor(this, 20))) return;
 			yield* this.hold(0.6, "stand", { head: { eyes: "open" } }, "up");
 			const y0 = c.y - 60 * S;
-			const sheet = this.prop(SHEET, { x: c.x, y: y0, op: 0.95, fadeIn: 0.5 });
+			const sheet = this.prop(SHEET, { x: c.x, y: y0, op: 0.95 });
 			sheet.flip = c.facing;
+			// Meow Prime brings the ghost costume through the air
+			yield* this.deliver(sheet, { styles: HE.meowPrime ? HE.meowPrime.AIR : null, dust: false, wobble: false });
 			this.lookAt(c.x, y0 - 12 * S);
 			let on = false, lift = 0;
 			sheet.update = function (p, dt) {
@@ -1032,8 +1038,13 @@
 			c.facing = dir;
 			yield* this.hold(rand(1.5, 2.5), "sit", { head: { look: 1, eyes: "half" } }, "sit");
 			const gx = c.x - dir * 17 * S;
-			const g = this.prop(GURKE, { x: gx, y: this.surf().y, fadeIn: 1.5 });
-			yield* this.hold(rand(2, 3), "sit", { head: { look: 1, eyes: "half" } }, "sit");
+			const g = this.prop(GURKE, { x: gx, y: this.surf().y });
+			// a ninja courier sneaks the cucumber in behind her back
+			const gd = this.deliverNow(g, { style: "ninja", dust: false });
+			let gw = 0;
+			yield* this.hold(rand(2, 3), "sit", { head: { look: 1, eyes: "half" } }, "sit", function (e, dt) { gw += dt; });
+			while (!gd.landed && gw < 12) { this.setPose("sit", { head: { look: 1, eyes: "half" } }, "sit"); gw += yield; }
+			yield* this.hold(0.6, "sit", { head: { look: 1, eyes: "half" } }, "sit");
 			// a look back ...
 			yield* this.hold(0.5, "sit", { head: { turn: -1, eyes: "open" } }, "sit");
 			yield* this.hold(0.35, "sit", { head: { turn: -2, eyes: "wide" } }, "puff");
@@ -1098,7 +1109,8 @@
 			yield* this.hold(1, "loaf", { head: { eyes: "half" } }, "sit");
 			yield* this.hold(1.2, "curl", { head: { eyes: "closed", ears: "up" } }, "sit");
 			// the blanket slides up over her
-			const bl = this.wear("blanket", { rows: BLANKET, ax: 0, ay: 0, at: [10, 15], fadeIn: 0.4 });
+			const bl = this.wear("blanket", { rows: BLANKET, ax: 0, ay: 0, at: [10, 15] });
+			yield* this.deliverWear(bl);
 			let e0 = 0;
 			yield* this.hold(1.2, "curl", { head: { eyes: "closed", ears: "up" } }, "sit", function (e) { bl.at = [lerp(10, 2, ease(e / 1.2)), lerp(17, 14.5, ease(e / 1.2))]; e0 = e; });
 			this.dim(0.5, 1.5);

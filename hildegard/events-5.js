@@ -97,7 +97,8 @@
 		run: function* () {
 			const S = this.S;
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
-			const cup = this.wear("tasse", { rows: CUP, at: [16, 15], fadeIn: 0.6 });
+			const cup = this.wear("tasse", { rows: CUP, at: [16, 15] });
+			yield* this.deliverWear(cup);
 			cup.update = function (p) { p.frame = Math.floor(p.t / 0.4) % 2; };
 			yield* this.hold(0.8, "sitUp", { paws: "hold", head: { look: 2, eyes: "open" } }, "up");
 			this.say("Ein Tässchen?", 1.6);
@@ -339,8 +340,9 @@
 			if (!(yield* onFloor(this, 30))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const ex = c.x + dir * 4 * S;
-			const legs = this.prop(EASEL_LEGS, { x: ex, y: this.floorY, layer: "back", fadeIn: 0.6 });
-			const paper = this.prop([0, 1, 2, 3, 4, 5].map(paperRows), { x: ex, y: this.floorY - 5 * S, layer: "back", fadeIn: 0.6 });
+			const legs = this.prop(EASEL_LEGS, { x: ex, y: this.floorY, layer: "back" });
+			const paper = this.prop([0, 1, 2, 3, 4, 5].map(paperRows), { x: ex, y: this.floorY - 5 * S, layer: "back" });
+			yield* this.deliver([legs, paper]);
 			// she sits with her back to it; her tail does the painting
 			c.facing = -dir;
 			yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "sit");
@@ -429,8 +431,9 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 24))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const mic = this.prop(MIC, { x: c.x + dir * 10 * S, y: this.floorY, fadeIn: 0.6 });
+			const mic = this.prop(MIC, { x: c.x + dir * 10 * S, y: this.floorY });
 			c.facing = dir;
+			yield* this.deliver(mic);
 			this.dim(0.3, 1);
 			yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "up");
 			yield* this.hold(0.6, "sitUp", { paws: "hold", head: { look: 2, eyes: "open" } }, "up");
@@ -468,12 +471,11 @@
 			const books = [];
 			c.facing = dir;
 			yield* this.hold(0.5, "sit", { head: { eyes: "open" } }, "up");
+			// Meow Prime delivers the stack of books
+			for (let i = 0; i < 3; i++) books.push(this.prop(BOOKS[i], { x: bx + rand(-1, 1) * S, y: fy - i * 3 * S, layer: "back" }));
+			yield* this.deliver(books, { pose: "sit", opts: { head: { eyes: "wide" } } });
 			for (let i = 0; i < 3; i++) {
-				// each book drops gently onto the stack
-				const b = this.prop(BOOKS[i], { x: bx + rand(-1, 1) * S, y: fy - 40 * S, fadeIn: 0.3, layer: "back" });
-				const ty = fy - i * 3 * S;
-				glide(b, b.x, b.y, b.x, ty, 0.5, 0);
-				books.push(b);
+				// she pats each book straight
 				yield* this.hold(0.3, "sit", { paw: "high", head: { eyes: "wide" } }, "up");
 				yield* this.hold(0.5, "sit", { head: { eyes: "open" } }, "up");
 			}
@@ -587,13 +589,15 @@
 			if (!(yield* onFloor(this, 34))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const cx = c.x + dir * 34 * S;
-			const cut = this.otherCat(this.cfg.colors || {}, { x: cx, y: this.floorY, layer: "back", fadeIn: 1 });
+			const cut = this.otherCat(this.cfg.colors || {}, { x: cx, y: this.floorY, layer: "back" });
 			cut.cat.pose = "sitFront";
 			cut.cat.opts = { head: { look: 2, eyes: "happy" } };
 			cut.cat.tail = { angle: 3.05, curl: -0.035, len: 11, sway: 0 };
-			const stand = this.prop(["CCC", ".C.", ".C.", "CCC"], { x: cx, y: this.floorY, layer: "back", fadeIn: 1 });
-			stand.update = function (p) { p.x = cut.x + dir * 3 * S; p.op = cut.rot ? 0 : 1; };
+			const stand = this.prop(["CCC", ".C.", ".C.", "CCC"], { x: cx + dir * 3 * S, y: this.floorY, layer: "back" });
+			// Meow Prime delivers the cardboard cutout
 			c.facing = dir;
+			yield* this.deliver([cut, stand]);
+			stand.update = function (p) { p.x = cut.x + dir * 3 * S; p.op = cut.rot ? 0 : 1; };
 			this.lookAt(cut);
 			yield* this.hold(1, "stand", { head: { eyes: "wide" } }, "puff");
 			this.emote("bang");
@@ -702,7 +706,8 @@
 		run: function* () {
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 20))) return;
-			const tutu = this.wear("tutu", { rows: TUTU, at: [16, 19], fadeIn: 0.6 });
+			const tutu = this.wear("tutu", { rows: TUTU, at: [16, 19] });
+			yield* this.deliverWear(tutu);
 			yield* this.hold(0.8, "sitFront", { head: { look: 2, eyes: "happy" } }, "up");
 			yield* this.hold(0.6, "sitUp", { paws: "up", head: { look: 2, eyes: "closed" } }, "up");
 			this.holdScale = true;
@@ -743,7 +748,8 @@
 		id: "loewe", n: 76, title: "Löwenmähne",
 		run: function* () {
 			const S = this.S;
-			const mane = this.wear("mane", { fadeIn: 0.8 });
+			const mane = this.wear("mane");
+			yield* this.deliverWear(mane);
 			yield* this.hold(1, "stand", { head: { eyes: "half" } }, "up");
 			yield* this.hold(1.2, "sitFront", { head: { look: 2, eyes: "half" } }, "up");
 			this.say("Ich bin die Königin.", 1.6);
@@ -842,20 +848,12 @@
 			if (!(yield* onFloor(this, 30))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const tx = c.x + dir * 22 * S;
-			const card = this.prop(cardRows(), { x: tx, y: -30 * S, layer: "back", fadeIn: 0.5 });
 			const fy = this.floorY - 1;
-			let down = false;
-			const y0 = card.y;
-			card.update = function (p) {
-				const t = Math.min(1, p.t / 4.5);
-				p.y = lerp(y0, fy, t);
-				p.x = tx + Math.sin(p.t * 2.2) * 10 * S * (1 - t);
-				p.rot = Math.sin(p.t * 2.2 + 1) * 18 * (1 - t);
-				if (t >= 1) { down = true; p.update = null; p.rot = 0; }
-			};
+			// the postcard comes by Meow Prime, of course
+			const card = this.prop(cardRows(), { x: tx, y: fy, layer: "back" });
+			yield* this.deliver(card, { pose: "sit", opts: { head: { eyes: "wide" } } });
 			this.lookAt(card);
 			yield* this.hold(0.8, "sit", { head: { eyes: "wide" } }, "up");
-			while (!down) yield* this.hold(0.1, "sit", { head: { eyes: "wide" } }, "up");
 			const lbl = label(this, "Viele Grüße aus dem Urlaub!",
 				"font:italic 700 " + Math.round(2.4 * S) + "px/1.2 Georgia,serif;color:#fff;text-shadow:0 0 " + S + "px #000");
 			const txt = this.prop(lbl.el, { x: tx, y: fy - 22 * S, w: lbl.w, h: lbl.h, ax: lbl.w / 2, ay: lbl.h, layer: "top", fadeIn: 0.8 });
@@ -884,9 +882,10 @@
 			const fs = Math.round(3 * S);
 			const css = "background:#1f3a2a;color:#f4f4f4;font:700 " + fs + "px/1.2 'Comic Sans MS','Courier New',monospace;padding:" + S + "px " + 2 * S + "px;border:" + Math.max(2, S) + "px solid #7a5230;min-width:" + 26 * S + "px;text-align:left";
 			const lbl = label(this, "1 + 1 = ?", css);
-			const board = this.prop(lbl.el, { x: bx, y: this.floorY - 8 * S, w: lbl.w, h: lbl.h, ax: lbl.w / 2, ay: lbl.h, layer: "back", fadeIn: 0.8 });
-			const legs = this.prop(["d.....d", ".d...d.", ".d...d.", "d.....d", "d.....d", "d.....d", "d.....d", "d.....d"], { x: bx, y: this.floorY, layer: "back", fadeIn: 0.8, scale: S + 1 });
+			const board = this.prop(lbl.el, { x: bx, y: this.floorY - 8 * S, w: lbl.w, h: lbl.h, ax: lbl.w / 2, ay: lbl.h, layer: "back" });
+			const legs = this.prop(["d.....d", ".d...d.", ".d...d.", "d.....d", "d.....d", "d.....d", "d.....d", "d.....d"], { x: bx, y: this.floorY, layer: "back", scale: S + 1 });
 			c.facing = dir;
+			yield* this.deliver([board, legs]);
 			yield* this.hold(1, "sit", { head: { eyes: "open" } }, "sit");
 			// thinking hard
 			this.emoteArt(EM.q, 1.6);
@@ -932,8 +931,9 @@
 			if (!(yield* onFloor(this, 30))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const kx = c.x + dir * 20 * S;
-			const cake = this.prop(CAKE, { x: kx, y: this.floorY, fadeIn: 0.8, layer: "back" });
+			const cake = this.prop(CAKE, { x: kx, y: this.floorY, layer: "back" });
 			c.facing = dir;
+			yield* this.deliver(cake);
 			this.lookAt(cake);
 			yield* this.hold(1.2, "sit", { head: { eyes: "wide" } }, "up");
 			this.lookNo();
