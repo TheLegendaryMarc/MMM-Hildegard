@@ -50,6 +50,7 @@
 		<button data-t="HILDEGARD_WAKE">Aufwecken</button>
 		<button data-t="HILDEGARD_FEED">Napf füllen</button>
 		<button id="hungry">Hunger machen</button>
+		<button id="rollgo">Rolle machen</button>
 		<label>Ereignis <select id="evsel" style="max-width:190px"><option value="">zufällig</option></select></label>
 		<button id="evgo">Ereignis starten</button>
 		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln<br>Tippen auf den Napf = füttern</div>
@@ -58,6 +59,7 @@
 	<script src="../hildegard/sprites.js"></script>
 	<script src="../hildegard/engine.js"></script>
 	<script src="../hildegard/feeding.js"></script>
+	<script src="../hildegard/roll.js"></script>
 	<script src="../hildegard/events.js"></script>
 	<script src="../hildegard/events-1.js"></script>
 	<script src="../hildegard/events-2.js"></script>
@@ -110,6 +112,8 @@
 		});
 		document.getElementById("evgo").onclick = () => engine.startEvent(document.getElementById("evsel").value || null, true);
 		document.getElementById("hungry").onclick = () => { engine.hunger = 0.9; };
+		document.getElementById("rollgo").onclick = () => engine.interrupt(engine.bRoll(), "roll");
+		if (q.get("roll") === "1") setTimeout(() => engine.interrupt(engine.bRoll(), "roll"), 500);
 		document.getElementById("toggle").onclick = () => document.getElementById("panel").classList.toggle("hide");
 		["pointerdown", "pointerup", "pointermove"].forEach((n) => document.getElementById("panel").addEventListener(n, (e) => e.stopPropagation()));
 		// live clock in the fake clock module

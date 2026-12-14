@@ -994,7 +994,7 @@
 	// natural view.
 
 	// side-view bodies look where they go; front-facing ones look at you
-	const HEAD_DEFAULT = { sitUp: 0, brick: 0, onBack: 2, turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 1, stretchBack: 2, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	const HEAD_DEFAULT = { sitUp: 0, brick: 0, onBack: 0, roll: 0, turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 1, stretchBack: 2, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
 	// how far she will turn her head while watching something, per pose
 	const HEAD_FREE = { sitUp: 1, stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
 
@@ -1299,7 +1299,8 @@
 				tree: this.tree ? 0.8 + 3.2 * a : 0,
 				findToy: this.cfg.autoToys && !toy && this.toys.length < 2 ? 0.9 * a * a : 0,
 				play: toy ? 3 + 9 * a : 0,
-				carry: this.carryableToy() ? 0.8 + 2.4 * a : 0
+				carry: this.carryableToy() ? 0.8 + 2.4 * a : 0,
+				roll: this.rollWeight ? this.rollWeight(a) : 0
 			};
 			if (this.feedingWeights) this.feedingWeights(w);
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
@@ -1320,6 +1321,7 @@
 			else if (choice === "carry") yield* this.bCarry(this.carryableToy());
 			else if (choice === "eat") yield* this.bEatBowl(false);
 			else if (choice === "beg") yield* this.bBeg();
+			else if (choice === "roll") yield* this.bRoll();
 			yield;
 		}
 	};

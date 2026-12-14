@@ -54,7 +54,7 @@ Module.register("MMM-Hildegard", {
 	},
 
 	getScripts: function () {
-		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js"),
+		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js"), this.file("hildegard/roll.js"),
 			this.file("hildegard/events.js"), this.file("hildegard/events-1.js"), this.file("hildegard/events-2.js"),
 			this.file("hildegard/events-3.js"), this.file("hildegard/events-4.js"), this.file("hildegard/events-5.js")];
 	},

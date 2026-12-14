@@ -12,7 +12,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 
 - **Kommt von draußen**: Hildegard taucht nie einfach auf. Beim Start läuft sie einmal vom Bildschirmrand herein. Danach bleibt sie immer ganz im Bild: kein Pixel von ihr ragt über den Rand, auch nicht beim Strecken, Springen, Klettern oder wenn sie Spielzeug trägt.
 - **Tagesrhythmus wie eine echte Katze**: aktiv in der Dämmerung (morgens um 6–7 und abends um 19–20 Uhr), mittags und nachts viel Schlaf, und gegen 3 Uhr nachts gibt es manchmal einen kurzen Zoomies-Anfall. Was sie tut, wird zufällig gewürfelt, aber nach Tageszeit gewichtet.
-- **Verhalten**: Laufen, Rennen, Herumschauen, Sitzen, Putzen (Pfote lecken, Gesicht waschen), Gähnen, Strecken, Dösen im „Brotlaib“, Zusammengerollt schlafen mit Atmen und Zzz, Ohrenzucken, Blinzeln, Schwanzzucken, Zoomies.
+- **Verhalten**: Laufen, Rennen, Herumschauen, Sitzen, Putzen (Pfote lecken, Gesicht waschen), Gähnen, Strecken, Rolle und auf dem Rücken liegen, Dösen im „Brotlaib“, Zusammengerollt schlafen mit Atmen und Zzz, Ohrenzucken, Blinzeln, Schwanzzucken, Zoomies.
 - **Gangarten**: Gehen, Trab und Galopp, je nach Tempo. Die Beine werden von der zurückgelegten Strecke angetrieben (ein Bild pro Pixel), darum stehen die Pfoten am Boden fest und rutschen nicht: je schneller sie läuft, desto schneller die Schritte. Sie läuft sanft an und bremst vor dem Ziel ab.
 - **Module als Möbel**: Sie erkennt die Kästen der anderen Module, springt darauf, klettert an ihren Seiten und am Bildschirmrand hoch, schläft gern oben drauf und springt wieder herunter. Verschwindet ein Modul, fällt sie (und landet auf den Pfoten).
 - **Kopfdrehen**: Hildegard dreht den Kopf. Er hat fünf Ansichten (frontal, dreiviertel und Profil, jeweils zu beiden Seiten) und dreht sich immer Schritt für Schritt hindurch, nie ruckartig. Beim Laufen, Rennen, Springen, Klettern, Lauern und Fressen sieht man sie im Profil. Im Sitzen schaut sie sich um, mal zu dir, mal über die Schulter. Der Spielangel, gejagtem Spielzeug und Schmetterlingen folgt sie mit Kopf und Augen. Vor dem Umdrehen schaut sie erst zurück, beim Putzen der Flanke dreht sie den Kopf nach hinten.
@@ -151,6 +151,8 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `smoothTransitions` | `true` | Weiche Übergänge zwischen den Posen: Zwischenbilder beim Hinsetzen, Hinlegen, Strecken und Aufstehen, ein gerastertes Überblenden, sanftes Umdrehen, Kopfdrehen in Zwischenschritten und Blinzeln. `false` = harte Wechsel wie früher. |
 | `sleepiness` | `1` | Mehr als 1 = schläft länger, weniger als 1 = kürzer. |
 | `energy` | `1` | Mehr als 1 = insgesamt aktiver. |
+| `rolling` | `true` | Ab und zu legt sie sich hin, rollt sich auf den Rücken (Bauch nach oben, Pfoten in der Luft), wackelt, strampelt oder tatzt in die Luft und rollt weiter auf die andere Seite oder zurück. Am häufigsten, wenn sie wach, aber entspannt ist. |
+| `rollFrequency` | `1` | Wie oft sie sich rollt: 2 = doppelt so oft, 0.5 = halb so oft. |
 | `toyBox` | `true` | Spielzeugkiste mit Touch-Knöpfen anzeigen. |
 | `toyBoxPosition` | `"bottom_right"` | `bottom_right`, `bottom_left`, `bottom_center`, `top_right`, `top_left`. |
 | `toyBoxCollapsed` | `true` | Spielzeug versteckt sich hinter einem kleinen Katzenkopf-Knopf und klappt per Tippen auf. `false` zeigt alle Knöpfe dauerhaft. |
@@ -248,6 +250,8 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 
 `demo/index.html` im Browser öffnen. Dort gibt es Fake-Module, einen Uhrzeit-Regler und einen Zeitraffer.
 URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree=center` oder `tree=0` für ohne Kratzbaum; dazu `treex=40%25`, `treeh=0.6`, `levels=4`, `pompom=0`).
+
+Rolle ansehen: `?roll=1` (oder der Knopf „Rolle machen“ im Demo-Menü).
 
 Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder `date=2026-12-20` für den Aufbau des Weihnachtsbaums; im Menü gibt es „Weihnachtsbaum aufstellen“ und „abbauen“), `rain=1` (Regen vortäuschen), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
 

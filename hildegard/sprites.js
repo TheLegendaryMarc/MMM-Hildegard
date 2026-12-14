@@ -906,23 +906,114 @@
 		return { base: [5, 20], tail: { angle: 0, curl: 0, len: 2, fixed: true } };
 	}
 
-	// Lying on her back, white belly up, paws in the air (dramatic!).
-	function onBack(g, o) {
+	// Rolling over, like a cat in a sunny spot: o.p 0 = lying on her side
+	// (belly toward you, legs out in front), 1 = on her back (white belly up,
+	// black back on the floor, paws in the air, head upside down), 2 = rolled
+	// on over to the other side (back toward you, legs behind her).
+	// Everything in between is drawn from the same parts, so the roll can be
+	// played in small steps: the belly turns up, the legs swing up and over,
+	// the head tips back in quarter turns (pixel exact, no blurry rotation).
+	// o.wig -1/0/1 twists her (front and back half wiggling against each
+	// other), o.kick 0/1/2 paddles the paws, o.bat raises one front paw.
+	function rotRows(rows, k) {
+		// k quarter turns clockwise; 2 = upside down (flipped, nose stays in front)
+		if (k === 2) return rows.slice().reverse();
+		if (k !== 1) return rows;
+		const h = rows.length, w = rows[0].length, out = [];
+		for (let c = 0; c < w; c++) { let r = ""; for (let y = h - 1; y >= 0; y--) r += rows[y][c] || "."; out.push(r); }
+		return out;
+	}
+	function rollHead(g, x, y, o, k) {
+		const scratch = new Grid();
+		head(scratch, 0, 0, k ? Object.assign({}, o, { turn: 0 }) : o); // tipped back: face toward you
+		const rows = [];
+		for (let yy = -1; yy < 13; yy++) { let r = ""; for (let xx = 0; xx < 12; xx++) r += scratch.get(xx, yy) || "."; rows.push(r); }
+		while (rows.length && !/[^.]/.test(rows[0])) rows.shift();
+		while (rows.length && !/[^.]/.test(rows[rows.length - 1])) rows.pop();
+		const rr = rotRows(rows, k);
+		g.stamp(rr, x, y - rr.length + 1); // y = bottom row
+		g.head = [x, y - rr.length + 1, k === 2 ? 9 : (o.turn | 0)];
+		g.mouth = null;
+	}
+	function roll(g, o) {
 		o = o || {};
-		const f = o.frame || 0;
+		const p = Math.max(0, Math.min(2, o.p == null ? 1 : o.p));
+		const wig = o.wig || 0, kick = o.kick || 0;
+		const up = Math.sin(p * Math.PI / 2); // how far the legs point up
+		const behind = p > 1.02; // legs swing over to the far side
+		const flip = p >= 0.5 && p < 1.5; // silhouette: round back on the floor
+		const x0 = 4, y0 = 15;
+		// shoulder / hip: where the legs start
+		const sh = [19, 17 - (wig > 0 ? 1 : 0)], hip = [8, 17 - (wig < 0 ? 1 : 0)];
+		const k1 = kick === 1 ? 1 : kick === 2 ? -1 : 0;
+		// each leg: start, then joint and paw as offsets lying on the side
+		// (legs out in front) and on the back (legs up), blended by "up".
+		// Front legs: upper arm up, the paw bent over at the wrist. Hind legs:
+		// knee up and forward, the foot back up in the air.
+		const LEGS = [
+			{ s: [sh[0] + 2, sh[1] - 1], j0: [3, 3], p0: [8, 4], j1: [1, -6], p1: [3 + k1, -7 - k1], c: "w" },
+			{ s: [hip[0] + 3, hip[1] - 1], j0: [2, 3], p0: [6, 5], j1: [2, -5], p1: [0 - k1, -8 + k1], c: "w" },
+			{ s: [sh[0], sh[1]], j0: [3, 4], p0: [9, 5], j1: o.bat ? [2, -8] : [0, -7], p1: o.bat ? [5, -10] : [2 - k1, -8 + k1], c: "W" },
+			{ s: [hip[0], hip[1]], j0: [2, 4], p0: [7, 5], j1: [1, -6], p1: [-2 + k1, -9 - k1], c: "W" }
+		];
+		const legs = function (shade) {
+			LEGS.forEach(function (l) {
+				const c = shade ? "w" : l.c, yk = behind ? up : 1;
+				const at = function (a, b) { const dy = lerp(a[1], b[1], up); return [Math.round(l.s[0] + lerp(a[0], b[0], up)), Math.round(l.s[1] + (dy < 0 ? dy * yk : dy))]; };
+				const j = at(l.j0, l.j1), q = at(l.p0, l.p1);
+				const lg = new Grid();
+				limb(lg, l.s[0], l.s[1], j[0], j[1], c, 0);
+				limb(lg, j[0], j[1], q[0], q[1], c, 0);
+				lg.set(q[0] + 1, q[1] + 1, c); // round paw
+				// a thin line where the leg crosses the white belly, so it reads
+				for (let i = 0; i < lg.p.length; i++) {
+					if (lg.p[i]) continue;
+					const x = i % GW, y = (i / GW) | 0;
+					const n = (x > 0 && lg.p[i - 1]) || (x < GW - 1 && lg.p[i + 1]) || (y > 0 && lg.p[i - GW]) || (y < GH - 1 && lg.p[i + GW]);
+					if (n && !shade && up > 0.4 && (g.p[i] === "W" || g.p[i] === "w")) g.p[i] = "O";
+				}
+				for (let i = 0; i < lg.p.length; i++) if (lg.p[i]) g.p[i] = lg.p[i];
+			});
+		};
+		if (behind) legs(true); // behind her body now
+		// body: the side body silhouette, belly side up while she is on her back
 		for (let c = 0; c < 20; c++) {
-			for (let r = 0; r < BODY.length; r++) {
-				const ch = BODY[BODY.length - 1 - r][c];
-				if (ch !== ".") g.set(4 + c, 14 + r, ch === "K" ? "K" : "W");
+			const d = c >= 10 ? (wig > 0 ? -1 : 0) : (wig < 0 ? -1 : 0);
+			let top = -1, bot = -1;
+			for (let r = 0; r < BODY.length; r++) if (BODY[flip ? BODY.length - 1 - r : r][c] !== ".") { if (top < 0) top = r; bot = r; }
+			if (top < 0) continue;
+			const h = bot - top + 1;
+			for (let r = top; r <= bot; r++) {
+				const u = (r - top + 0.5) / h; // 0 top .. 1 bottom
+				let ch;
+				if (p <= 1) {
+					// black back slides from the top to the floor as she turns
+					const rimTop = 0.5 * (1 - p), rimBot = 0.55 * p;
+					ch = u < rimTop || u > 1 - rimBot ? "K" : "W";
+					if (p < 0.5 && c < 3 && u > 0.6) ch = "K"; // rump
+				} else {
+					const white = 0.45 * (2 - p);
+					ch = u < white ? "W" : "K";
+					if (ch === "K" && r === top + 1 && c > 2 && c < 16) ch = "k"; // sheen along the back
+				}
+				// the white chest always shows a little at the front
+				if (c >= 17 && u < 0.7 && p <= 1.4) ch = "W";
+				g.set(x0 + c, y0 + r - (flip ? 0 : 0) + d + (flip ? -BODY_DY * 0 : 0), ch);
 			}
 		}
-		// paws up, a little crooked
-		g.leg(7, 9 + f, 14, 0, "W", false);
-		g.leg(10, 10, 14, 0, "w", false);
-		g.leg(18, 9, 14, 0, "w", false);
-		g.leg(21, 8 + f, 14, 1, "W", false);
-		head(g, 21, 12, o.head || { turn: 2, eyes: "closed", mouth: "tongue" });
-		return { base: [4, 20], tail: { angle: Math.PI, curl: 0.04, len: 10, fixed: true } };
+		if (!behind) legs(false);
+		// head: upright, tipped back a quarter, upside down
+		const k = p < 0.3 ? 0 : p < 0.75 ? 1 : p <= 1.3 ? 2 : p < 1.7 ? 1 : 0;
+		const hx = k === 1 ? 21 : 21, hy = 23 - (k === 0 && p > 1 ? 1 : 0);
+		rollHead(g, hx + (wig > 0 ? 1 : 0), hy - (k === 0 ? 1 : 0) - (wig > 0 && k === 2 ? 1 : 0), o.head || { eyes: "half" }, k);
+		// tail lies out on the floor behind her
+		return { base: [5, 21], tail: { angle: Math.PI * 0.98, curl: wig ? 0.04 * wig : 0.02, len: 11, fixed: true } };
+	}
+	// On her back, belly up, paws in the air (used by some events too).
+	// frame 1 kicks the paws.
+	function onBack(g, o) {
+		o = o || {};
+		return roll(g, Object.assign({}, o, { p: 1, kick: o.kick != null ? o.kick : (o.frame ? 1 : 0) }));
 	}
 
 	function lerp(a, b, t) { return a + (b - a) * t; }
@@ -931,6 +1022,7 @@
 		sitUp: sitUp,
 		brick: brick,
 		onBack: onBack,
+		roll: roll,
 		walk: function (g, o) { return standLike(g, gaitPose("walk", o.phase || 0, o)); },
 		trot: function (g, o) { return standLike(g, gaitPose("trot", o.phase || 0, o)); },
 		run: function (g, o) { return standLike(g, gaitPose("run", o.phase || 0, o)); },
@@ -968,6 +1060,8 @@
 	const LOW4 = ["stand", { low: 4, headDy: 1 }, 0.07];
 	const LOAF_HI = ["loaf", { headDy: -4 }, 0.08];
 	const LOAF_MID = ["loaf", { headDy: -2 }, 0.08];
+	const LIE = ["loaf", { headDy: 2, head: { eyes: "half" } }, 0.1];
+	const ROLL = function (p, d) { return ["roll", { p: p, head: { eyes: "half" } }, d || 0.08]; };
 
 	const TRANSITIONS = {
 		"stand>sit": [SQUAT, SIT_DOWN],
@@ -1006,10 +1100,27 @@
 		"sit>sitUp": [SIT_TURN, ["sitFront", { headDy: -1 }, 0.08]],
 		"loaf>brick": [["loaf", { headDy: -1 }, 0.12], ["loaf", { headDy: -2 }, 0.12]],
 		"brick>loaf": [["loaf", { headDy: -2 }, 0.12], ["loaf", { headDy: -1 }, 0.12]],
-		"stand>onBack": [LOW2, LOW4, ["sprawl", { head: { eyes: "half" } }, 0.12]],
-		"onBack>stand": [["sprawl", { head: { eyes: "half" } }, 0.12], LOW4, LOW2],
-		"loaf>onBack": [["sprawl", { head: { eyes: "half" } }, 0.12]],
-		"onBack>loaf": [["sprawl", { head: { eyes: "half" } }, 0.12]],
+		// lying down on her side, then rolling onto her back (and back up)
+		"stand>onBack": [LOW2, LOW4, LIE, ROLL(0, 0.12), ROLL(0.33), ROLL(0.66)],
+		"onBack>stand": [ROLL(0.66), ROLL(0.33), ROLL(0, 0.1), LIE, LOW4, LOW2],
+		"loaf>onBack": [LIE, ROLL(0, 0.12), ROLL(0.33), ROLL(0.66)],
+		"onBack>loaf": [ROLL(0.66), ROLL(0.33), ROLL(0, 0.1), LIE],
+		"crouch>onBack": [LOW4, LIE, ROLL(0.33, 0.07), ROLL(0.66, 0.07)],
+		"sitFront>onBack": [SIT_TURN, LOAF_HI, LIE, ROLL(0, 0.1), ROLL(0.5)],
+		"onBack>sitFront": [ROLL(0.66), ROLL(0.33), ROLL(0, 0.1), LIE, LOAF_MID, LOAF_HI, SIT_TURN],
+		"onBack>sit": [ROLL(0.66), ROLL(0.33), ROLL(0, 0.1), LIE, LOAF_MID, LOAF_HI],
+		// "roll": on her side (belly toward you) ... on her back; "rollOver":
+		// rolled on over to the other side (see family())
+		"loaf>roll": [LIE],
+		"roll>loaf": [ROLL(0, 0.1), LIE],
+		"stand>roll": [LOW2, LOW4, LIE],
+		"roll>stand": [ROLL(0, 0.1), LIE, LOW4, LOW2],
+		"roll>sitFront": [ROLL(0, 0.1), LIE, LOAF_MID, LOAF_HI, SIT_TURN],
+		"rollOver>loaf": [ROLL(2, 0.12), LIE],
+		"rollOver>stand": [LIE, LOW4, LOW2],
+		"rollOver>sitFront": [LIE, LOAF_MID, LOAF_HI, SIT_TURN],
+		"loaf>sprawl": [LIE],
+		"sprawl>loaf": [LIE],
 		"land>sitFront": [SIT_DOWN, SIT_TURN]
 	};
 
@@ -1039,6 +1150,11 @@
 	function family(name, opts) {
 		if (name === "walk" || name === "trot" || name === "run") return "stand";
 		if (name === "sitFront" && opts && (opts.paw === "lick" || opts.paw === "lift")) return "sitFront.lick";
+		if (name === "roll" && opts) {
+			// rolled on over / up on her back / still on her side
+			if (opts.p > 1.2) return "rollOver";
+			if (opts.p == null || opts.p >= 0.6) return "onBack";
+		}
 		return name;
 	}
 	function transition(from, to) {
@@ -1046,6 +1162,8 @@
 		if (t) return t;
 		// land counts as stand when nothing more specific is listed
 		if (from === "land") return TRANSITIONS["stand>" + to] || null;
+		// interrupted while rolling about: get up first
+		if (from === "roll" || from === "rollOver" || from === "onBack") return TRANSITIONS[from + ">stand"] || null;
 		return null;
 	}
 
