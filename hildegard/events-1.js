@@ -386,8 +386,8 @@
 	// --------------------------------------------------- 4. Karton-Lieferung
 	// A parcel drops in. A toy bounces out of it; she ignores the toy and
 	// sits in the box, of course.
-	// Every parcel comes from Miazon (Marc's wish): the label and the smile
-	// arrow are printed on the front.
+	// Every parcel comes from Meow Prime (Marc's wish): the label and the
+	// smile arrow are printed on the front.
 	const BOX_BACK = [
 		"cc............................cc",
 		".cc..........................cc.",
@@ -397,38 +397,43 @@
 	];
 	const BOX_FRONT = [
 		"..cccccccccccccccccccccccccccc..",
-		"..CCkCCCkCkCCkCCkkkCCkCCkCCkCC..",
-		"..CCkkCkkCkCkCkCCCkCkCkCkkCkCC..",
-		"..CCkCkCkCkCkkkCCkCCkCkCkCkkCC..",
-		"..CCkCCCkCkCkCkCkCCCkCkCkCCkCC..",
-		"..CCkCCCkCkCkCkCkkkCCkCCkCCkCC..",
+		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
+		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
+		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
+		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
+		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
 		"..CCCaCCCCCCCCCCCCCCCCCCCCaaCC..",
 		"..CCCCaaaaaaaaaaaaaaaaaaaaaCCC..",
 		"..cccccccccccccccccccccccccccc.."
 	];
 	HE.boxArt = { back: BOX_BACK, front: BOX_FRONT };
-	// A cardboard box on the floor at x (front wall in front of her). It
-	// falls in, lands with a puff of dust and a squash, and wobbles when
-	// she jumps in or out (HE.anim20.wobble(self, box)).
+	// the front wall with the "Meow Prime" print (an element for self.prop:
+	// give it w: 32 * S, h: 9 * S)
+	HE.boxFront = function (self) {
+		const S = self.S;
+		const el = document.createElement("div");
+		el.style.position = "relative";
+		el.appendChild(HE.eventArt(BOX_FRONT, S));
+		const MP = HE.meowPrime;
+		if (MP) el.appendChild(MP.tag(S, { x: 2, y: 1.4, w: 28, size: 2.7, bg: false, color: "#1f3266", smile: false }));
+		return el;
+	};
+	// A cardboard box on the floor at x (front wall in front of her).
+	// Meow Prime delivers it (parachute, drone, van ... see delivery.js);
+	// box.onLand is called once it is set down. It wobbles when she jumps
+	// in or out (HE.anim20.wobble(self, box)).
 	HE.makeBox = function (self, x, keep) {
 		const S = self.S;
-		const front = self.prop(BOX_FRONT, { x: x, y: -40 * S, fall: true, floorOnly: true, bounce: 0.15, keep: keep });
-		const back = self.prop(BOX_BACK, { x: x, y: -40 * S, layer: "back", keep: keep });
-		front.spin = rand(-40, 40);
-		let landed = false;
+		const front = self.prop(HE.boxFront(self), { w: 32 * S, h: 9 * S, x: x, y: self.floorY, fall: true, floorOnly: true, keep: keep });
+		const back = self.prop(BOX_BACK, { x: x, y: self.floorY - 8 * S, layer: "back", keep: keep });
 		back.update = function (p) {
 			p.x = front.x; p.y = front.y - 8 * S;
-			p.sx = front.sx; p.sy = front.sy; p.rot = front.rot;
-			if (!landed && front.surf) {
-				landed = true;
-				front.rot = 0;
-				A.dust(this, front.x - 12 * S, front.y, 3, -1, 1.2);
-				A.dust(this, front.x + 12 * S, front.y, 3, 1, 1.2);
-				A.wobble(this, front, 0.22, 0.6);
-			}
+			p.sx = front.sx; p.sy = front.sy; p.rot = front.rot; p.k = front.k;
 			if (front.dead) this.killProp(p); else if (front.dying && !p.dying) this.killProp(p, front.dyT);
 		};
 		front.back = back;
+		if (self.deliverNow) self.deliverNow(front);
+		else { front.y = -40 * S; front.bounce = 0.15; }
 		return front;
 	};
 	HE.addEvent({
@@ -452,7 +457,7 @@
 			this.lookAt(box);
 			yield* this.hold(0.4, "stand", { head: { eyes: "wide" } }, "up");
 			let w = 0;
-			while (!landed && w < 4) w += yield;
+			while (!landed && w < 14) w += yield;
 			this.emote("bang");
 			yield* this.hold(1.2, "crouch", { head: { eyes: "wide" } }, "low");
 			// the toy? who cares. A BOX!
@@ -554,11 +559,11 @@
 			if (!(yield* this.goTo("floor", x, 16 * S))) return;
 			const dir = c.x > this.W / 2 ? -1 : 1;
 			const chart = this.prop([chartRows(0), chartRows(1), chartRows(2)], { x: c.x + dir * 22 * S, y: this.floorY, layer: "back" });
-			A.popIn(this, chart, 0.55, 0.1);
 			c.facing = dir;
+			yield* this.deliver(chart, { pose: "sit", opts: { head: { eyes: "open" } }, tail: "sit" });
 			yield* this.hold(0.6, "sit", { head: { eyes: "open" } }, "sit");
-			// the tie: straightened with a proud little glint
-			this.wear("tie", { fadeIn: 0.4 });
+			// the tie: Meow Prime brings it, straightened with a proud little glint
+			yield* this.deliverWear(this.wear("tie"), { pose: "sitFront", opts: { head: { look: 2 } }, tail: "sit" });
 			yield* this.hold(0.4, "sitFront", { head: { look: 2 } }, "sit");
 			const tp = this.catPoint(20, 14);
 			A.glint(this, tp.x, tp.y, 0.6);
@@ -735,13 +740,13 @@
 			let sx = c.x + (chance(0.5) ? 1 : -1) * rand(60, 110) * S;
 			if (sx < r[0] || sx > r[1]) sx = c.x - (sx - c.x);
 			sx = clamp(sx, r[0], r[1]);
-			const sock = this.makeToy("sock", SOCK, { x: sx, y: -10 * S, life: 90 });
-			yield* this.hold(1.2, "sit", { head: { eyes: "open" } }, "sit");
+			const sock = this.makeToy("sock", SOCK, { x: sx, y: this.floorY, life: 90 });
+			yield* this.deliverToy(sock, { pose: "sit", opts: { head: { eyes: "open" } }, tail: "sit" });
 			this.lookAt(sock);
 			yield* this.hold(0.8, "sit", { head: { eyes: "wide" } }, "sit");
-			// shades on, with a cool glint
+			// shades on (special delivery), with a cool glint
+			yield* this.deliverWear(this.wear("shades"), { pose: "sitFront", opts: { head: { look: 2 } }, tail: "sit" });
 			yield* this.hold(0.3, "sitFront", { paw: "lift", head: { look: 2 } }, "sit");
-			this.wear("shades", { fadeIn: 0.35 });
 			yield* this.hold(0.35, "sitFront", { head: { look: 2 } }, "sit");
 			const gp = this.catPoint(this.headLocal ? this.headLocal[0] + 3 : 22, this.headLocal ? this.headLocal[1] + 5 : 6);
 			A.glint(this, gp.x, gp.y, 0.7);

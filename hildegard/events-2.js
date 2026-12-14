@@ -70,12 +70,12 @@
 			const refl = this.otherCat(this.cfg.colors || {}, { scale: rs, x: mx, y: fy - 4 * S, layer: "back", fadeIn: 1.2, op: 0.85 });
 			const frame = this.prop(mirrorFrame(), { x: mx, y: fy, layer: "back", fadeIn: 0.6 });
 			const self = this;
-			// the mirror grows up out of the floor, glass and frame together
-			if (A) {
-				A.popIn(this, frame, 0.55, 0.1);
-				A.run(this, 0.55, function () { glass.sx = frame.sx; glass.sy = frame.sy; glass.y = fy - (2 * S) * frame.sy; });
-				A.run(this, 0.4, function () {}, function () { A.glint(self, mx - 4 * S, fy - 20 * S, 0.8); });
-			}
+			// Meow Prime delivers the mirror, glass and frame together; the
+			// reflection only shows up once it stands
+			refl.fadeIn = 0; refl.k = 0;
+			yield* this.deliver([frame, glass], { pose: "stand", opts: { head: { eyes: "open" } } });
+			refl.fadeIn = 1.2;
+			if (A) A.glint(self, mx - 4 * S, fy - 20 * S, 0.8);
 			// the reflection does what she does
 			refl.update = function (p) {
 				const f = self.shownPose ? self.shownPose() : self.pose;
@@ -322,8 +322,13 @@
 			const A = HE.anim20;
 			// the mat rolls out from one end
 			const mw = MAT[0].length * S;
-			const mat = this.prop(MAT, { x: c.x - mw / 2, y: this.floorY + 1, ax: 0, layer: "back", fadeIn: 0.2 });
-			mat.sx = 0.05;
+			const mat = this.prop(MAT, { x: c.x - mw / 2, y: this.floorY + 1, ax: 0, layer: "back" });
+			mat.k = 0;
+			// Meow Prime brings it rolled up; then it rolls out
+			const roll = this.prop([".jj.", "jppj", "jjjj", ".jj."], { x: c.x - mw / 2 + 2 * S, y: this.floorY + 1, layer: "back" });
+			yield* this.deliver(roll, { pose: "stand", opts: { head: { eyes: "open" } } });
+			mat.sx = 0.05; mat.k = 1;
+			roll.update = function (p) { p.x = mat.x + mw * mat.sx - 1 * S; p.rot = mat.sx * 720; p.op = 1 - mat.sx; if (mat.sx >= 1) this.killProp(p); };
 			if (A) A.run(this, 0.7, function (t) { mat.sx = 0.05 + 0.95 * A.easeOut(t); });
 			else mat.sx = 1;
 			yield* this.hold(0.8, "stand", { head: { eyes: "open" } }, "up");
@@ -803,7 +808,7 @@
 	});
 
 	// ------------------------------------------------------- 25. Paket-Lieferung
-	// A tiny Miazon courier walks in with a parcel, sets it down, bows and
+	// A tiny Meow Prime courier walks in with a parcel, sets it down, bows and
 	// walks off. She sniffs it, taps it, the flaps pop open: a fish!
 	const COURIER = [
 		["..nnnn...", ".nnnnnnD.", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnpp.", ".nnnnn...", ".nnnnn...", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."],
@@ -814,7 +819,7 @@
 		["..............", "..............", "..............", "CCCCCCnnCCCCCC", "CccccCnnCccccC", "CccccCnnCccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"],
 		["Cc..........cC", ".Cc........cC.", "..Cc......cC..", "CCUUUUUUUUUUCC", "CccccccccccccC", "CccccccccccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"]
 	];
-	// a parcel prop with the "Miazon" label on it; .open() pops the flaps
+	// a parcel prop with the "Meow Prime" label on it; .open() pops the flaps
 	function parcel(self, x, y) {
 		const S = self.S;
 		const box = document.createElement("div");
@@ -823,9 +828,9 @@
 		cv[1].style.display = "none";
 		box.appendChild(cv[0]); box.appendChild(cv[1]);
 		const lab = document.createElement("div");
-		lab.textContent = "Miazon";
-		lab.style.cssText = "position:absolute;left:" + 3 * S + "px;top:" + 6 * S + "px;width:" + 8 * S + "px;height:" + 3 * S + "px;line-height:" + 3 * S + "px;" +
-			"text-align:center;font:bold " + Math.round(2.3 * S) + "px Arial,sans-serif;color:#26262e;letter-spacing:-0.03em;overflow:hidden;white-space:nowrap";
+		lab.textContent = "Meow Prime";
+		lab.style.cssText = "position:absolute;left:" + 3 * S + "px;top:" + 6 * S + "px;width:" + 8 * S + "px;height:" + 3 * S + "px;line-height:" + 1.5 * S + "px;" +
+			"text-align:center;font:bold " + Math.round(1.45 * S) + "px Arial,sans-serif;color:#1f3266;letter-spacing:-0.03em;overflow:hidden;white-space:normal;word-spacing:9em";
 		box.appendChild(lab);
 		const p = self.prop(box, { x: x, y: y, w: 14 * S, h: 13 * S });
 		p.open = function () { cv[0].style.display = "none"; cv[1].style.display = ""; };
@@ -943,9 +948,11 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 28))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const pot = FX.popIn(this.prop(POT, { x: c.x + dir * 14 * S, y: this.floorY }), 0.5);
+			const pot = this.prop(POT, { x: c.x + dir * 14 * S, y: this.floorY });
+			yield* this.deliver(pot, { pose: "sitFront", opts: { head: { look: 2, eyes: "wide" } }, tail: "sit" });
 			yield* this.hold(0.6, "sitFront", { head: { look: 2, eyes: "wide" } }, "sit");
-			const hat = this.wear("chef", { fadeIn: 0.5 });
+			const hat = this.wear("chef");
+			yield* this.deliverWear(hat, { pose: "sitFront", opts: { head: { look: 2 } }, tail: "sit" });
 			c.facing = dir;
 			yield* this.hold(0.8, "sitFront", { head: { look: 2 } }, "sit");
 			this.say("Heute: Überraschung!", 2);
@@ -992,10 +999,11 @@
 		run: function* () {
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 20))) return;
-			const lap = FX.popIn(this.prop(LAPTOP, { x: c.x + 0.5 * S, y: this.floorY }), 0.45);
+			const lap = this.prop(LAPTOP, { x: c.x + 0.5 * S, y: this.floorY });
 			lap.frame = 1;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const mug = FX.popIn(this.prop(MUG, { x: c.x + dir * 13 * S, y: this.floorY }), 0.4, 0.35);
+			const mug = this.prop(MUG, { x: c.x + dir * 13 * S, y: this.floorY });
+			yield* this.deliver([lap, mug], { pose: "sitFront", opts: { head: { look: 2 } }, tail: "sit" });
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
 			// the lid goes up
 			yield* this.hold(0.3, "sitFront", { paw: "kneadR", head: { look: 0, eyes: "open" } }, "sit");
