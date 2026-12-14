@@ -27,7 +27,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
 - **Füttern** (standardmäßig aus, einschalten mit `feeding: true`): Unten auf dem Boden steht ihr Napf. Antippen, und ein Messbecher kippt Trockenfutter hinein. Hildegard hört das, kommt angelaufen (je hungriger, desto schneller, und auch aus dem Schlaf), steckt den Kopf in den Napf und frisst Happen für Happen, hebt zwischendurch kauend den Kopf und schaut sich um. Danach tritt sie zurück, leckt sich das Maul und putzt sich das Gesicht. Nach einer großen Mahlzeit gibt es oft ein Verdauungsnickerchen.
 - **Hunger**: Sie wird mit der Zeit hungrig, am schnellsten um ihre Essenszeiten (Standard 7 und 18 Uhr). Ist sie hungrig und der Napf leer, setzt sie sich daneben und miaut dich an. Ist sie satt, schnuppert sie nur kurz oder frisst ein paar Happen und lässt den Rest für später. Hunger und Napfinhalt bleiben über einen Neustart erhalten.
-- **Zufällige Ereignisse**: Alle 2 bis 4 Stunden ein kleiner Gag, 60 verschiedene, dazu Feiertage, Vollmond, Freitagnacht-Disco und ihr Geburtstag. Details unten.
+- **Zufällige Ereignisse**: Alle 2 bis 4 Stunden ein kleiner Gag, 100 verschiedene, dazu Feiertage, Vollmond, Freitagnacht-Disco und ihr Geburtstag. Details unten.
 
 ## Zufällige Ereignisse
 
@@ -115,6 +115,26 @@ Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: lauter kleine 
 | 78 | Postkarte | Eine Urlaubskarte flattert herunter, sie träumt sich hin. | |
 | 79 | Gehirnjogging | Löst an der Tafel „1 + 1 = Fisch“. | |
 | 80 | Kuchendiebin | Eine Staubwolke, ein Stück Kuchen fehlt, sie hat Sahne an der Nase. | |
+| 81 | Roboterstaubsauger-Taxi | Steigt auf einen Saugroboter und fährt würdevoll quer übers Bild. | |
+| 82 | Mittagspause | Stellt ein Schild „Bin gleich zurück“ auf und schläft direkt daneben. | mittags |
+| 83 | Lichtpunkt | Jagt einen roten Laserpunkt, bis er auf ihrer eigenen Pfote landet. | |
+| 84 | Fotoshooting | Drei Posen vor der Kamera, jedes Mal blitzt es. | |
+| 85 | Laubhaufen | Blätter fallen zu einem Haufen, sie springt hinein, nur der Schwanz schaut raus. | nur im Herbst |
+| 86 | Schneeflocken-Fang | Schnappt nach Schneeflocken, eine landet auf ihrer Nase. | nur im Winter |
+| 87 | Glückskeks | Knackt einen Keks, der Zettel sagt „Du bekommst bald Fisch“. | |
+| 88 | Telefonat | Eine Banane klingelt, sie nimmt ab, nickt wichtig und legt auf. | |
+| 89 | Meditation | Schwebt mit geschlossenen Augen ein Stück über dem Boden, „Ommm“. | |
+| 90 | Feuerwehr | Rettet mit Helm und ausfahrbarer Leiter eine Maus vom höchsten Modul. | braucht ein hohes Modul |
+| 91 | Pokal | Im Scheinwerferlicht schwebt ein Pokal „Beste Katze“ herab, Konfetti. | |
+| 92 | Kühlschrank-Licht | Ein kleiner Kühlschrank geht auf, sie kommt mit einer Wurst wieder raus. | |
+| 93 | Wahrsagerin | Mit Turban vor der Kristallkugel, darin erscheint ein Fisch. | abends öfter |
+| 94 | Sandburg | Baut eine Sandburg und setzt sich hinein wie in ein Katzenklo. | nur im Sommer |
+| 95 | Synchronschwimmen | Testet das Becken mit der Pfote und springt entsetzt zurück. | |
+| 96 | Kunstkritik | Ein Goldrahmen erscheint um die Uhr, sie betrachtet sie wie ein Gemälde. | braucht das Uhr-Modul |
+| 97 | Pfeifkonzert | Pfeift ein Lied, ein Vogel fliegt herbei und antwortet. | |
+| 98 | Drachenflug | Lässt einen Drachen steigen, die Schnur im Maul. | |
+| 99 | Zeitreise | Kurz wie ein alter Stummfilm in Sepia, mit Zylinder und Monokel. | |
+| 100 | Jubiläum | Ein „100“-Banner schwingt herab, sie verbeugt sich, Konfetti. | |
 
 Hildegard bleibt dabei immer im Bild und taucht nie mitten im Bildschirm auf (beim Ninja-Trick fliegt sie sichtbar in der Rauchwolke). Im Schlaf bewegt sie sich auch bei den Ereignissen nicht. Wird sie gestört (Spielangel, Streicheln, Futter), bricht das Ereignis ab und räumt alles weg.
 
