@@ -64,11 +64,18 @@
 			const dir = c.x < this.W / 2 ? 1 : -1;
 			const mx = c.x + dir * 34 * S;
 			const fy = this.floorY;
+			const A = HE.anim20;
 			const glass = this.prop(mirrorGlass(), { x: mx, y: fy - 2 * S, layer: "back", op: 0.22, fadeIn: 0.6 });
 			const rs = Math.max(2, S - 1);
-			const refl = this.otherCat(this.cfg.colors || {}, { scale: rs, x: mx, y: fy - 4 * S, layer: "back", fadeIn: 0.6, op: 0.85 });
+			const refl = this.otherCat(this.cfg.colors || {}, { scale: rs, x: mx, y: fy - 4 * S, layer: "back", fadeIn: 1.2, op: 0.85 });
 			const frame = this.prop(mirrorFrame(), { x: mx, y: fy, layer: "back", fadeIn: 0.6 });
 			const self = this;
+			// the mirror grows up out of the floor, glass and frame together
+			if (A) {
+				A.popIn(this, frame, 0.55, 0.1);
+				A.run(this, 0.55, function () { glass.sx = frame.sx; glass.sy = frame.sy; glass.y = fy - (2 * S) * frame.sy; });
+				A.run(this, 0.4, function () {}, function () { A.glint(self, mx - 4 * S, fy - 20 * S, 0.8); });
+			}
 			// the reflection does what she does
 			refl.update = function (p) {
 				const f = self.shownPose ? self.shownPose() : self.pose;
@@ -101,7 +108,13 @@
 			this.emoteArt(EM.blush, 1.6, 0);
 			yield* this.washFace(2);
 			yield* this.hold(0.6, "sitFront", { head: { turn: -dir, eyes: "half" } }, "sit");
-			this.killProp(frame, 0.8); this.killProp(glass, 0.8); this.killProp(refl, 0.8);
+			// the reflection fades first, then the mirror sinks away
+			this.killProp(refl, 0.5);
+			if (A) {
+				A.popOut(this, frame, 0.6);
+				A.run(this, 0.6, function () { glass.sx = frame.sx; glass.sy = frame.sy; });
+				this.killProp(glass, 0.6);
+			} else { this.killProp(frame, 0.8); this.killProp(glass, 0.8); }
 			yield* this.hold(1.2, "sitFront", { head: { look: 2 } }, "sit");
 		}
 	});
@@ -121,13 +134,18 @@
 			const fromLeft = c.x > this.W / 2;
 			const vac = this.prop(VAC, { x: fromLeft ? -12 * S : this.W + 12 * S, y: this.floorY });
 			const W = this.W;
-			let dir = fromLeft ? 1 : -1, bumps = 0;
+			let dir = fromLeft ? 1 : -1, bumps = 0, dustT = 0;
+			const A = HE.anim20;
 			vac.update = function (p, dt) {
 				p.x += dir * 24 * this.S * dt;
+				// a little trail of dust behind it (it's not very good at its job)
+				if (A && (dustT -= dt) <= 0) { dustT = 0.45; A.dust(this, p.x - dir * 6 * this.S, p.y, 1, -dir, 0.5); }
+				// bump: it squashes and turns
+				if (p.bumpT > 0) { p.bumpT -= dt; const w = Math.sin((0.4 - p.bumpT) / 0.4 * Math.PI * 3) * (p.bumpT / 0.4) * 0.15; p.sx = 1 - w; p.sy = 1 + w; }
 				p.frame = Math.floor(p.t * 3) % 2;
 				p.y = this.floorY + (Math.floor(p.t * 20) % 2 ? 0 : -0.5);
 				// it bumps into the far wall once and drives back out
-				if (!bumps && (dir > 0 ? p.x > W - 10 * this.S : p.x < 10 * this.S)) { bumps = 1; dir = -dir; }
+				if (!bumps && (dir > 0 ? p.x > W - 10 * this.S : p.x < 10 * this.S)) { bumps = 1; dir = -dir; p.bumpT = 0.4; p.flip = -p.flip; }
 				if (bumps && (p.x < -20 * this.S || p.x > W + 20 * this.S)) this.killProp(p);
 			};
 			this.lookAt(vac);
@@ -136,7 +154,13 @@
 			while (Math.abs(vac.x - c.x) > 70 * S && w < 10) w += yield;
 			this.emote("bang");
 			this.say("!!!", 0.8);
-			yield* this.hold(0.25, "arch", { head: { eyes: "wide", ears: "flat" } }, "puff");
+			this.holdScale = true;
+			yield* this.hold(0.3, "arch", { head: { eyes: "wide", ears: "flat" } }, "puff", function (e) {
+				const k = Math.sin(Math.min(1, e / 0.3) * Math.PI);
+				c.sy = 1 + 0.12 * k; c.sx = 1 - 0.05 * k;
+			});
+			this.holdScale = false;
+			if (A) A.dust(this, c.x, c.y, 4, 0, 1.2);
 			const top = this.highestSpot();
 			if (top) {
 				const t = this.surfaces[top];
@@ -147,10 +171,14 @@
 			}
 			// watch it from safety until it's gone
 			w = 0;
+			this.holdScale = true;
 			while (!vac.dead && w < 30) {
 				this.setPose("crouch", { head: { eyes: "wide", ears: "flat" } }, "puff");
+				// trembling, pressed flat
+				c.sy = 0.96 + Math.sin(w * 47) * 0.01; c.sx = 1.03;
 				w += yield;
 			}
+			this.holdScale = false;
 			this.lookNo();
 			yield* this.hold(1.5, "sit", { head: { eyes: "wide" } }, "puff");
 			yield* this.hold(1, "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
@@ -200,6 +228,11 @@
 			}
 			yield* this.hold(0.8, "stand", { head: { eyes: "open", look: 1 } }, "up");
 			yield* this.hold(0.6, "eat", { dip: 1, head: { eyes: "open" } }, "up"); // reads it ... no.
+			// knead the appointment flat first, then settle on it
+			yield* this.hold(0.4, "sitFront", { head: { eyes: "half", look: 2 } }, "sit");
+			yield* this.knead(rand(1.6, 2.4));
+			yield* this.turn(-this.cat.facing);
+			yield* this.hold(0.3, "sit", { head: { eyes: "half" } }, "sit");
 			const dur = rand(18, 28);
 			yield* this.hold(dur, "loaf", { head: { look: 2 } }, "sit", function (e) {
 				const k = Math.floor(e / 2.2) % 5;
@@ -237,6 +270,21 @@
 			yield* this.hold(0.6, "stand", { head: { eyes: "open" } }, "up");
 			this.emoteArt(EM.anger, 1.4);
 			this.say(pick(["Regen?!", "Schon wieder Regen.", "Pfff."]), 2);
+			// her own little rain cloud gathers over her head
+			const cloud = this.prop(CLOUD, { x: c.x, y: c.y - 30 * S, layer: "top", op: 0.95, fadeIn: 1.2 });
+			let dropT = 0;
+			cloud.update = function (p, dt) {
+				const S2 = this.S, hp = this.catPoint(this.headLocal ? this.headLocal[0] + 6 : 22, this.headLocal ? this.headLocal[1] : 2);
+				p.x = lerp(p.x, hp.x, Math.min(1, dt * 2)) + Math.sin(p.t * 1.3) * 0.3;
+				p.y = hp.y - 10 * S2 + Math.sin(p.t * 1.7) * 1 * S2;
+				p.sx = p.sy = Math.min(1, 0.5 + p.t);
+				if (p.t > 1.5 && !p.dying && (dropT -= dt) <= 0) {
+					dropT = rand(0.12, 0.3);
+					const x0 = p.x + rand(-6, 6) * S2, yEnd = hp.y + rand(0, 3) * S2;
+					const d = this.prop(["A", "A"], { x: x0, y: p.y, scale: Math.max(1, Math.round(S2 / 2)), layer: "top" });
+					d.update = function (q, dt2) { q.y += 70 * S2 * dt2; if (q.y > yEnd) this.killProp(q); };
+				}
+			};
 			yield* this.hold(rand(10, 15), "sit", { head: { eyes: "half", ears: "flat" } }, "low", function (e) {
 				const growl = Math.floor(e / 1.6) % 4 === 2;
 				this.setPose(Math.floor(e / 4) % 2 ? "crouch" : "sit", { head: { eyes: "half", ears: "flat", mouth: growl ? "meow" : "closed" } }, "low");
@@ -245,10 +293,22 @@
 			this.lookNo();
 			yield* this.turn(-c.facing);
 			yield* this.hold(rand(3, 5), "sit", { head: { eyes: "half", ears: "flat" } }, "sit");
+			// the cloud drifts off and fades
+			cloud.update = function (p, dt) { p.y -= 8 * this.S * dt; p.sx = p.sy = Math.max(0.4, p.sx - dt * 0.4); };
+			this.killProp(cloud, 1.5);
 			yield* this.hold(1.2, "sit", { head: { eyes: "half", ears: "flat", turn: -2 } }, "low");
 			yield* this.hold(1.5, "sit", { head: { eyes: "half" } }, "sit");
 		}
 	});
+
+	const CLOUD = [
+		"....llll......",
+		"..llxxxxll.ll.",
+		".lxxxxxxxxlxxl",
+		"lxxxxxxxxxxxxl",
+		"llxxxxxxxxxxll",
+		".llllllllllll."
+	];
 
 	// --------------------------------------------------------- 17. Yoga-Kurs
 	// The front stretch, but it gets longer ... and longer ... until it
@@ -259,8 +319,14 @@
 		run: function* () {
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 34))) return;
-			const mat = this.prop(MAT, { x: c.x, y: this.floorY + 1, layer: "back", fadeIn: 0.5 });
-			yield* this.hold(0.6, "stand", { head: { eyes: "open" } }, "up");
+			const A = HE.anim20;
+			// the mat rolls out from one end
+			const mw = MAT[0].length * S;
+			const mat = this.prop(MAT, { x: c.x - mw / 2, y: this.floorY + 1, ax: 0, layer: "back", fadeIn: 0.2 });
+			mat.sx = 0.05;
+			if (A) A.run(this, 0.7, function (t) { mat.sx = 0.05 + 0.95 * A.easeOut(t); });
+			else mat.sx = 1;
+			yield* this.hold(0.8, "stand", { head: { eyes: "open" } }, "up");
 			this.say("Ommm ...", 2);
 			yield* this.hold(1.8, "sitFront", { head: { eyes: "closed", look: 2 } }, "sit");
 			yield* this.hold(0.4, "stand", { head: { eyes: "half" } }, "up");
@@ -294,7 +360,10 @@
 			yield* this.hold(1.2, "sitFront", { head: { eyes: "wide", look: 2 } }, "puff");
 			this.emote("what");
 			yield* this.hold(1.4, "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
+			// rolled up again
+			if (A) A.run(this, 0.5, function (t) { mat.sx = Math.max(0.05, 1 - A.easeIn(t)); });
 			this.killProp(mat, 0.6);
+			yield* this.hold(0.6, "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
 		}
 	});
 
@@ -307,8 +376,16 @@
 			if (chance(0.5)) { const sp = this.raisedSpot(); if (sp) yield* this.goTo(sp.surf, sp.x, 14 * S); }
 			yield* this.hold(0.8, "sitFront", { head: { eyes: "half" } }, "sit");
 			yield* this.hold(1.2, "loaf", { head: { eyes: "half" } }, "sit");
-			const dur = rand(20, 32);
+			const dur = rand(20, 32), A = HE.anim20;
+			let dinged = false;
 			yield* this.hold(dur, "brick", { head: { look: 2 } }, "sit", function (e) {
+				// a perfect rectangle: *ding*
+				if (!dinged && e > 0.5 && A) {
+					dinged = true;
+					const p1 = this.catPoint(4, 14), p2 = this.catPoint(27, 12);
+					A.glint(this, p1.x, p1.y, 0.7); A.glint(this, p2.x, p2.y, 0.9);
+					this.emoteArt(EM.spark, 1.2, 0);
+				}
 				const k = Math.floor(e / 3) % 5;
 				this.setPose("brick", { head: k === 1 ? { eyes: "half", look: 2 } : k === 3 ? { eyes: "closed", look: 2 } : { eyes: "open", look: 2 } }, "sit");
 			});
@@ -336,6 +413,11 @@
 				this.blinkT = 1; // not even a blink
 				this.setPose(pose, { head: { turn: 0, eyes: e > 4 && e < 4.4 ? "wide" : "open", look: 2 } }, "up");
 			});
+			// ... and she snaps out of it: a quick shake of the head, and on she goes
+			yield* this.hold(0.12, pose, { head: { turn: 1, eyes: "closed", ears: "twitchL" } }, "up");
+			yield* this.hold(0.12, pose, { head: { turn: -1, eyes: "closed", ears: "twitchR" } }, "up");
+			yield* this.hold(0.12, pose, { head: { turn: 1, eyes: "half" } }, "up");
+			yield* this.hold(0.35, "stand", { head: { eyes: "open" } }, "up");
 			yield* this.walkTo(tx, 12 * S);
 		}
 	});
@@ -356,7 +438,12 @@
 				p.frame = Math.floor(p.t * 25) % 2;
 				let tx, ty, sp = 70 * S;
 				if (p.mode === "mouth") { const m = self.mouthPoint(); tx = m.x; ty = m.y; sp = 30 * S; }
-				else if (p.mode === "dodge") { tx = p.dx; ty = p.dy; sp = 160 * S; if (Math.hypot(tx - p.x, ty - p.y) < 2 * S) p.mode = "buzz"; }
+				else if (p.mode === "dodge") {
+					tx = p.dx; ty = p.dy; sp = 160 * S;
+					if (Math.hypot(tx - p.x, ty - p.y) < 2 * S) p.mode = "buzz";
+					// a little whoosh trail
+					if (Math.floor(p.t * 30) % 2) { const tr = this.prop(["A"], { x: p.x, y: p.y, scale: Math.max(1, Math.round(S / 2)), layer: "top", op: 0.5 }); this.killProp(tr, 0.25); }
+				}
 				else { tx = c.x + Math.sin(p.t * 1.7) * 16 * S + Math.sin(p.t * 5.3) * 4 * S; ty = c.y - 24 * S + Math.sin(p.t * 2.3) * 8 * S; }
 				const d = Math.hypot(tx - p.x, ty - p.y) || 1;
 				p.x += (tx - p.x) / d * Math.min(d, sp * dt) + Math.sin(p.t * 31) * 0.4;
@@ -369,9 +456,18 @@
 			for (let i = 0; i < n; i++) {
 				yield* this.hold(rand(0.8, 1.8), i % 2 ? "sit" : "sitFront", { head: { eyes: "wide" } }, "low");
 				c.facing = fly.x > c.x ? 1 : -1;
-				// swat or snap ... miss!
-				if (i % 2) yield* this.hold(0.14, "sit", { paw: "high", head: { eyes: "wide" } }, "low");
-				else yield* this.hold(0.14, "sitFront", { head: { eyes: "wide", mouth: "meow" } }, "low");
+				// wind up ... swat or snap ... miss!
+				this.holdScale = true;
+				if (i % 2) {
+					yield* this.hold(0.18, "sit", { paw: "lift", head: { eyes: "wide" } }, "low", function (e) { c.sy = 1 - 0.06 * ease(e / 0.18); c.sx = 1 + 0.03 * ease(e / 0.18); });
+					c.sy = 1.08; c.sx = 0.95;
+					yield* this.hold(0.14, "sit", { paw: "high", head: { eyes: "wide" } }, "low");
+				} else {
+					yield* this.hold(0.16, "sitFront", { head: { eyes: "wide" } }, "low", function (e) { c.sy = 1 - 0.05 * ease(e / 0.16); });
+					c.sy = 1.06;
+					yield* this.hold(0.14, "sitFront", { head: { eyes: "wide", mouth: "meow" } }, "low");
+				}
+				this.holdScale = false;
 				fly.mode = "dodge"; fly.dx = clamp(fly.x + rand(-1, 1) * 30 * S, 10 * S, this.W - 10 * S); fly.dy = c.y - rand(28, 44) * S;
 				yield* this.hold(0.2, "sitFront", { head: { eyes: "wide" } }, "low");
 				if (i === 2) this.emoteArt(EM.anger, 1);
@@ -386,12 +482,20 @@
 				if (!gulp && Math.hypot(fly.x - this.mouthPoint().x, fly.y - this.mouthPoint().y) < 2 * S) { gulp = true; this.killProp(fly); }
 			});
 			this.killProp(fly);
-			yield* this.hold(0.3, "sitFront", { head: { eyes: "wide", look: 2 } }, "sit");
+			// snap shut: a gulp that goes right through her
+			this.holdScale = true;
+			yield* this.hold(0.3, "sitFront", { head: { eyes: "wide", look: 2 } }, "sit", function (e) {
+				const t = e / 0.3;
+				c.sx = 1 + Math.sin(t * Math.PI) * 0.06; c.sy = 1 - Math.sin(t * Math.PI) * 0.04;
+			});
+			this.holdScale = false;
 			this.emote("bang");
 			for (let i = 0; i < 3; i++) {
 				yield* this.hold(0.18, "sitFront", { head: { eyes: "wide", mouth: "chew", look: 2 } }, "sit");
 				yield* this.hold(0.16, "sitFront", { head: { eyes: "wide", look: 2 } }, "sit");
 			}
+			// ... and a satisfied lick
+			yield* this.hold(0.5, "sitFront", { head: { eyes: "happy", mouth: "tongue", look: 2 } }, "sit");
 			this.emote("what");
 			yield* this.hold(1.4, "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
 		}

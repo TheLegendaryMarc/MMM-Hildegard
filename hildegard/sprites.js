@@ -943,7 +943,7 @@
 		scratch: scratch,
 		earScratch: earScratch,
 		sprawl: sprawl,
-		arch: function (g, o) { return standLike(g, { legs: [{ dx: 1, lift: 0 }, { dx: 1, lift: 0 }, { dx: -1, lift: 0 }, { dx: -1, lift: 0 }], arch: 4, bob: -2, head: o.head || { eyes: "wide", ears: "flat" } }); },
+		arch: function (g, o) { return standLike(g, { legs: [{ dx: 1, lift: 0 }, { dx: 1, lift: 0 }, { dx: -1, lift: 0 }, { dx: -1, lift: 0 }], arch: o.arch == null ? 4 : o.arch, bob: o.arch == null ? -2 : -Math.round(o.arch / 2), head: o.head || { eyes: "wide", ears: "flat" } }); },
 		loaf: loaf,
 		curl: curl,
 		crouch: crouch,
