@@ -247,7 +247,11 @@
 		this.treeHost.className = "hildegard-tree";
 		root.appendChild(this.treeHost);
 
-		this.catEl = makeCanvas(SP.GW * S, SP.GH * S);
+		// the canvas holds her at 1 px per art pixel and CSS scales it up
+		// (pixelated): a new frame is one tiny putImageData, no upscaling
+		this.catEl = makeCanvas(SP.GW, SP.GH);
+		this.catEl.style.width = SP.GW * S + "px";
+		this.catEl.style.height = SP.GH * S + "px";
 		this.catEl.className = "hildegard-cat";
 		this.catCtx = this.catEl.getContext("2d");
 		this.catCtx.imageSmoothingEnabled = false;
@@ -874,7 +878,10 @@
 		let dt = (ts - this.last) / 1000;
 		this.last = ts;
 		if (document.hidden || !this.visible) return;
-		dt = Math.min(dt, 0.05);
+		// short hiccups are made up, so she keeps her real speed even at
+		// 10-20 fps; only a long stall (the Pi busy elsewhere) is not
+		// caught up in one jump
+		dt = Math.min(dt, 0.1);
 		this.frameDt = dt;
 		this.update(dt);
 		this.render();
@@ -1139,7 +1146,7 @@
 	// relative to the canvas), cached per frame.
 	E.frameBox = function (f, px) {
 		const cache = this.boxCache || (this.boxCache = new Map());
-		const key = px === f.canvas.px ? f.key : null;
+		const key = px === f.px ? f.key : null;
 		if (key && cache.has(key)) return cache.get(key);
 		const w = SP.GW, h = SP.GH;
 		let x1 = w, x2 = -1, y1 = h, y2 = -1;
@@ -1209,21 +1216,20 @@
 		}
 		this.shownFam = fam;
 
-		let key = f.key, px = f.canvas.px;
+		let key = f.key, px = f.px;
 		if (this.dis) {
 			this.dis.e += this.frameDt;
 			const lvl = Math.floor(this.dis.e / this.dis.d * 16);
 			if (lvl >= 16) this.dis = null;
 			else {
 				key += "|dis" + lvl;
-				if (key !== this.drawnKey) px = this.mix(this.dis.from, f.canvas.px, lvl);
+				if (key !== this.drawnKey) px = this.mix(this.dis.from, f.px, lvl);
 				else px = this.mixPx;
 			}
 		}
 		if (key !== this.drawnKey) {
 			this.drawnKey = key;
-			this.catCtx.clearRect(0, 0, this.catEl.width, this.catEl.height);
-			this.catCtx.drawImage(px === f.canvas.px ? f.canvas : this.mixCanvas, 0, 0, this.catEl.width, this.catEl.height);
+			this.catCtx.putImageData(px === f.px ? f.img : this.mixImg, 0, 0);
 		}
 		this.shownPx = px;
 
@@ -1249,7 +1255,9 @@
 		const py0 = Math.round(c.y + ey - (SP.FEET_ROW + 1) * S);
 		this.catBox = { x1: box.x1 + ex, x2: box.x2 + ex, y1: box.y1 + ey, y2: box.y2 + ey };
 		this.catXf = { fx: fx * c.sx, rot: rot };
-		this.catEl.style.transform = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
+		// only touch the style when something changed (asleep: never)
+		const xf = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
+		if (xf !== this.catXfStr) { this.catXfStr = xf; this.catEl.style.transform = xf; }
 		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x + ex) + "px," + Math.round(c.y + ey + 2 * S) + "px,0) translateX(-50%)";
 		this.placeCarried();
 		if (this.renderEvents) this.renderEvents();
@@ -1262,10 +1270,8 @@
 	// and costs next to nothing (the sprite is 38 x 30 pixels).
 	E.mix = function (a, b, lvl) {
 		const W = SP.GW, H = SP.GH;
-		if (!this.mixCanvas) {
-			this.mixCanvas = makeCanvas(W, H);
-			this.mixCtx = this.mixCanvas.getContext("2d");
-			this.mixImg = this.mixCtx.createImageData(W, H);
+		if (!this.mixImg) {
+			this.mixImg = new ImageData(W, H);
 			this.mixPx = this.mixImg.data;
 		}
 		const out = this.mixPx;
@@ -1276,7 +1282,6 @@
 				out[i] = src[i]; out[i + 1] = src[i + 1]; out[i + 2] = src[i + 2]; out[i + 3] = src[i + 3];
 			}
 		}
-		this.mixCtx.putImageData(this.mixImg, 0, 0);
 		return out;
 	};
 

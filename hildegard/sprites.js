@@ -1215,31 +1215,49 @@
 	};
 	Painter.prototype.get = function (pose, opts, tail, makeCanvas) {
 		const key = this.key(pose, opts, tail);
-		const canvas = this.frame(key, pose, opts, tail, makeCanvas);
-		return { key: key, canvas: canvas, mouth: canvas.mouth || null, head: canvas.head || null };
+		const fr = this.frame(key, pose, opts, tail, makeCanvas);
+		return { key: key, frame: fr, px: fr.px, img: fr.img, get canvas() { return fr.canvas; }, mouth: fr.mouth, head: fr.head };
 	};
-	// Returns an ImageData-backed canvas (1 px per art pixel). Cached by key.
+	// Returns a cached frame (1 px per art pixel): its pixels (px), the
+	// ImageData to put straight onto a canvas (img), mouth and head anchors.
+	// Only pixels are cached, no canvas per frame: a cache miss stays cheap
+	// and hundreds of cached frames don't each hold a canvas. A canvas is
+	// made only when someone asks for frame.canvas (and then kept).
 	Painter.prototype.frame = function (key, pose, opts, tail, makeCanvas) {
 		let c = this.cache.get(key);
 		if (c) return c;
 		const g = this.grid(pose, opts, tail);
-		c = makeCanvas(GW, GH);
-		const ctx = c.getContext("2d");
-		const img = ctx.createImageData(GW, GH);
+		const img = typeof ImageData !== "undefined" ? new ImageData(GW, GH) : { width: GW, height: GH, data: new Uint8ClampedArray(GW * GH * 4) };
+		const d = img.data, rgbs = this.rgb;
 		for (let i = 0; i < g.p.length; i++) {
 			const ch = g.p[i];
 			if (!ch) continue;
-			const rgb = this.rgb[ch] || [255, 0, 255];
-			img.data[i * 4] = rgb[0]; img.data[i * 4 + 1] = rgb[1]; img.data[i * 4 + 2] = rgb[2]; img.data[i * 4 + 3] = 255;
+			const rgb = rgbs[ch] || [255, 0, 255];
+			d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255;
 		}
-		ctx.putImageData(img, 0, 0);
-		c.px = img.data;
-		c.mouth = g.mouth;
-		c.head = g.head;
+		c = new Frame(img, g.mouth, g.head, makeCanvas);
 		if (this.cache.size > 900) this.cache.delete(this.cache.keys().next().value);
 		this.cache.set(key, c);
 		return c;
 	};
+	function Frame(img, mouth, head, makeCanvas) {
+		this.img = img;
+		this.px = img.data;
+		this.mouth = mouth || null;
+		this.head = head || null;
+		this.make = makeCanvas;
+		this.cv = null;
+	}
+	Object.defineProperty(Frame.prototype, "canvas", {
+		get: function () {
+			if (!this.cv) {
+				const c = this.cv = this.make(GW, GH);
+				c.getContext("2d").putImageData(this.img, 0, 0);
+				c.px = this.px; c.mouth = this.mouth; c.head = this.head;
+			}
+			return this.cv;
+		}
+	});
 
 	const api = {
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
