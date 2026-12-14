@@ -34,7 +34,8 @@
 		eventButton: true,         // a gift box button in the toy box starts a random event
 		eventList: null,           // only these events (ids or numbers), null = all
 		eventsOff: [],             // never these events (ids or numbers)
-		seasonal: true,            // holiday events and the Christmas tree in December
+		seasonal: true,            // holiday events and decorations (Christmas tree)
+		xmasTree: ["12-18", "01-06"], // Christmas tree stands from/to ("MM-DD"), false = never
 		birthday: null,            // Hildegard's birthday, "MM-DD" (party hat and confetti)
 		debugDate: null,           // pretend it is this date, "YYYY-MM-DD" (testing)
 		debugRain: false           // pretend the weather module reports rain (testing)
@@ -173,8 +174,14 @@
 	const EVENTS = HE.EVENTS = [];
 	HE.addEvent = function (def) {
 		EVENTS.push(def);
-		EVENTS.sort(function (a, b) { return a.n - b.n; });
+		EVENTS.sort(function (a, b) { return (a.n || 999) - (b.n || 999); });
 	};
+	// Decorations that stay for several days (the Christmas tree): she sets
+	// them up with their own event (setup) and packs them away again
+	// (teardown); in between other events go on as usual.
+	// { id, setup: eventId, teardown: eventId, active(ctx), build() (instant, after a reload) }
+	const DECOR = HE.DECOR = [];
+	HE.addDecor = function (d) { DECOR.push(d); };
 	function findEvent(key) {
 		if (key == null || key === "") return null;
 		const n = Number(key);
@@ -196,9 +203,11 @@
 		this.evDone = {};
 		this.evRecent = [];
 		this.evPlan = {};
+		this.decorUp = {};
+		this.decorForced = {};
 		try {
 			const d = JSON.parse(root.localStorage.getItem(STORE) || "null");
-			if (d) { this.evDone = d.done || {}; this.evRecent = d.recent || []; }
+			if (d) { this.evDone = d.done || {}; this.evRecent = d.recent || []; this.decorUp = d.decor || {}; }
 		} catch (e) { /* no storage */ }
 		// a layer under everything she does (dimming, light, sunbeams)
 		this.fxUnder = document.createElement("div");
@@ -225,11 +234,25 @@
 			const keep = {}, today = this.dayKey(this.now());
 			for (const k in this.evDone) if (k.slice(-10) >= today.slice(0, 8) + "00" || k.indexOf("year") >= 0) keep[k] = 1;
 			this.evDone = keep;
-			root.localStorage.setItem(STORE, JSON.stringify({ done: this.evDone, recent: this.evRecent.slice(-20) }));
+			root.localStorage.setItem(STORE, JSON.stringify({ done: this.evDone, recent: this.evRecent.slice(-20), decor: this.decorUp }));
 		} catch (e) { /* ignore */ }
 	};
 
+	E.setDecor = function (id, up) {
+		if (up) this.decorUp[id] = 1; else delete this.decorUp[id];
+		this.saveEvents();
+	};
+
 	// ------------------------------------------------------------ dates
+
+	// "MM-DD" .. "MM-DD" (may run over New Year)
+	function inWindow(win, month, day) {
+		if (!win || !win.length) return false;
+		const k = function (s) { const m = /(\d{1,2})-(\d{1,2})$/.exec(String(s)); return m ? +m[1] * 100 + +m[2] : null; };
+		const a = k(win[0]), b = k(win[1]), v = month * 100 + day;
+		if (a == null || b == null) return false;
+		return a <= b ? v >= a && v <= b : v >= a || v <= b;
+	}
 
 	// "Now", with the demo's pretend date and hour.
 	E.now = function () {
@@ -294,6 +317,7 @@
 			fullMoon: Math.abs(age - 14.77) < 1.1, moonAge: age,
 			easter: seasonal && eDays >= -2 && eDays <= 1,
 			christmas: seasonal && month === 12 && day <= 26,
+			xmasTree: seasonal && inWindow(this.cfg.xmasTree, month, day),
 			halloween: seasonal && month === 10 && day === 31,
 			winter: month === 12 || month <= 2,
 			birthday: bday,
@@ -836,7 +860,7 @@
 		if (this.ev && this.brain !== this.evGen && this.pending !== this.evGen) this.endEvent();
 		this.updateProps(dt);
 		this.updateEvSurfaces();
-		const ctxDue = (this._ctxT = (this._ctxT || 0) - dt) <= 0;
+		let ctxDue = (this._ctxT = (this._ctxT || 0) - dt) <= 0;
 		if (ctxDue) { this._ctxT = 5; this.evCtx = this.eventCtx(); }
 		const ctx = this.evCtx;
 		const self = this;
@@ -851,6 +875,21 @@
 			}
 		}
 		if (!this.cfg.events || this.offscreenOK) return;
+
+		// decorations: after a reload put up what was standing, then set up / pack away by date
+		if (ctxDue) {
+			if (!this.decorInit) {
+				this.decorInit = true;
+				for (let i = 0; i < DECOR.length; i++) if (this.decorUp[DECOR[i].id]) DECOR[i].build.call(this);
+			}
+			for (let i = 0; i < DECOR.length; i++) {
+				const d = DECOR[i];
+				const up = !!this.decorUp[d.id];
+				const want = !!(d.active.call(this, ctx) || this.decorForced[d.id]) && this.eventAllowed(findEvent(d.event || d.setup));
+				if (want === up || ctx.hour < 8 || ctx.hour >= 21.5 || this.eventBusy()) continue;
+				if (this.startEvent(want ? d.setup : d.teardown)) { ctxDue = false; break; }
+			}
+		}
 
 		// appointments: events that belong to a time of day or a date
 		if (ctxDue) {

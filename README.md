@@ -70,7 +70,7 @@ Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags
 | 33 | Pfoten-Massage | Milchtritt mit sichtbarem Schnurren. | |
 | 34 | Rache-Blick | Starrt nach dem Spielen noch lange dorthin, wo die Spielangel war. | nach der Spielangel |
 | 35 | Geburtstagsparty | Partyhut (den ganzen Tag), Kuchen mit Kerze, Konfetti. | an `birthday` |
-| 36 | Weihnachts-Chaos | Im Dezember steht ein kleiner Weihnachtsbaum mit blinkenden Lichtern. Sie klettert hinein und wirft eine Kugel runter. | 1.–26. Dezember |
+| 36 | Weihnachts-Chaos | In der Weihnachtszeit stellt sie einmal einen kleinen Weihnachtsbaum auf: Ein Karton fällt herunter, sie schiebt ihn an seinen Platz, der Baum springt heraus, die Lichter gehen an. Der Baum bleibt als Deko stehen, alle anderen Ereignisse laufen ganz normal weiter. Ab und zu wirft sie eine Kugel herunter. Am Ende der Zeit baut sie ihn wieder ab und schiebt den Karton aus dem Bild. | 18.12. bis 6.1. (`xmasTree`) |
 | 37 | Ostereier-Suche | Versteckt bunte Eier auf den Modulen und in den Ecken. | Karfreitag bis Ostermontag |
 | 38 | Gespenster-Halloween | Mit Bettlaken und Augenlöchern, „Buuuh!“, schwebt kurz. | 31. Oktober |
 | 39 | Schreck-Sprung | Hinter ihr liegt plötzlich eine Gurke: senkrechter Sprung. | |
@@ -164,7 +164,8 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `eventButton` | `true` | Geschenk-Knopf in der Spielzeugkiste für ein zufälliges Ereignis. |
 | `eventList` | `null` | Nur diese Ereignisse, als Nummer oder Name, z. B. `[2, 9, "disco"]`. `null` = alle. |
 | `eventsOff` | `[]` | Diese Ereignisse nie, z. B. `[21, 23]` (die Module verschieben/blinken lassen). |
-| `seasonal` | `true` | Feiertags-Ereignisse und der Weihnachtsbaum im Dezember. |
+| `seasonal` | `true` | Feiertags-Ereignisse und die Weihnachtsdeko. |
+| `xmasTree` | `["12-18", "01-06"]` | Von wann bis wann der Weihnachtsbaum steht (`"MM-TT"`). `false` = nie. |
 | `birthday` | `null` | Hildegards Geburtstag als `"MM-TT"`, z. B. `"04-17"`: Partyhut den ganzen Tag, Kuchen und Konfetti. |
 | `debugDate` | `null` | Datum vortäuschen (`"2026-10-31"`), zum Testen. |
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |
@@ -228,7 +229,7 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 `demo/index.html` im Browser öffnen. Dort gibt es Fake-Module, einen Uhrzeit-Regler und einen Zeitraffer.
 URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree=center` oder `tree=0` für ohne Kratzbaum; dazu `treex=40%25`, `treeh=0.6`, `levels=4`, `pompom=0`).
 
-Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder den Weihnachtsbaum), `rain=1` (Regen vortäuschen), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
+Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder `date=2026-12-20` für den Aufbau des Weihnachtsbaums; im Menü gibt es „Weihnachtsbaum aufstellen“ und „abbauen“), `rain=1` (Regen vortäuschen), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
 
 ## Raspberry Pi 4
 

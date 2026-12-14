@@ -104,7 +104,7 @@
 		document.querySelectorAll("#panel [data-t]").forEach((b) => { b.onclick = () => engine.notify(b.dataset.t); });
 		HildegardEngine.EVENTS.forEach((d) => {
 			const o = document.createElement("option");
-			o.value = d.id; o.textContent = d.n + ". " + d.title;
+			o.value = d.id; o.textContent = (d.n ? d.n + ". " : "") + d.title;
 			document.getElementById("evsel").appendChild(o);
 		});
 		document.getElementById("evgo").onclick = () => engine.startEvent(document.getElementById("evsel").value || null, true);
