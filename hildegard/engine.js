@@ -2642,7 +2642,7 @@
 				if (chance(dt * 0.4)) t.dir *= -1;
 				t.vx = lerp(t.vx, t.dir * sp, Math.min(1, dt * 6));
 			} else {
-				t.vx *= Math.max(0, 1 - dt * (t.kind === "ball" ? 0.9 : 6));
+				t.vx *= Math.max(0, 1 - dt * (t.kind === "ball" || t.roll ? 0.9 : 6));
 			}
 			t.x += t.vx * dt;
 			if (t.x < s.x1 || t.x > s.x2) {
@@ -2653,7 +2653,7 @@
 				} else if (t.walker && chance(0.6)) { t.dir *= -1; t.x = clamp(t.x, s.x1, s.x2); }
 				else t.surf = null; // falls off
 			}
-			if (t.kind === "ball") t.spin = (t.spin || 0) + t.vx * dt / (4 * S);
+			if (t.kind === "ball" || t.roll) t.spin = (t.spin || 0) + t.vx * dt / (4 * S);
 		} else {
 			t.vy += g * dt;
 			const ny = t.y + t.vy * dt;
@@ -2729,7 +2729,7 @@
 			if (t.kind === "butterfly") fr = t.frame || 0;
 			if (t.frames.length > 1 && t.shown !== fr) { t.frames[t.shown || 0].style.display = "none"; t.frames[fr].style.display = ""; t.shown = fr; }
 			let flip = (t.kind === "mouse" && (t.vx < 0 || (t.vx === 0 && t.dir < 0))) ? -1 : 1;
-			let rot = t.kind === "ball" ? Math.round((t.spin || 0) * 57.3 / 90) * 90 : 0;
+			let rot = t.kind === "ball" || t.roll ? Math.round((t.spin || 0) * 57.3 / 90) * 90 : 0;
 			if (t.carried) { flip = t.carryFlip; rot = t.carryRot; }
 			const yOff = t.kind === "butterfly" ? t.h / 2 : t.h;
 			t.el.style.transform = "translate3d(" + Math.round(t.x - t.w / 2) + "px," + Math.round(t.y - yOff) + "px,0) rotate(" + (t.carried ? rot.toFixed(1) : rot) + "deg) scaleX(" + flip + ")";
@@ -2786,6 +2786,7 @@
 		// a tap
 		const S = this.S, c = this.cat;
 		if (this.tapBowl && this.tapBowl(p.x, p.y)) return;
+		if (this.tapXmas && this.tapXmas(p.x, p.y)) return;
 		if (this.cfg.petting && Math.abs(p.x - c.x) < 14 * S && p.y < c.y + 3 * S && p.y > c.y - 22 * S) { this.pet(); return; }
 		for (let i = 0; i < this.toys.length; i++) {
 			const t = this.toys[i];

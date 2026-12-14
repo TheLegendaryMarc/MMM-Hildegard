@@ -886,8 +886,8 @@
 				const d = DECOR[i];
 				const up = !!this.decorUp[d.id];
 				const want = !!(d.active.call(this, ctx) || this.decorForced[d.id]) && this.eventAllowed(findEvent(d.event || d.setup));
-				if (want === up || ctx.hour < 8 || ctx.hour >= 21.5 || this.eventBusy()) continue;
-				if (this.startEvent(want ? d.setup : d.teardown)) { ctxDue = false; break; }
+				if (want === up || ((ctx.hour < 8 || ctx.hour >= 21.5) && !this.decorRestart) || this.eventBusy()) continue;
+				if (this.startEvent(want ? d.setup : d.teardown)) { this.decorRestart = false; ctxDue = false; break; }
 			}
 		}
 

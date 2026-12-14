@@ -355,11 +355,17 @@
 	});
 
 	// ----------------------------------------------------------- 36. Weihnachts-Chaos
-	// The Christmas tree is decoration for several days (Dec 18 to Jan 6 by
-	// default, option xmasTree). She sets it up once (a box drops in, she
-	// pushes it into place, the tree springs out, lights on, a bauble) and
-	// packs it away again at the end. In between it simply stands there and
-	// every other event goes on as usual; now and then she knocks a bauble down.
+	// The Christmas tree is decoration for several days (Dec 14 to Jan 6 by
+	// default, option xmasTree). She sets it up once (a box is delivered, she
+	// pushes it into place, the tree springs out, lights on, the baubles) and
+	// packs it away again at the end. In between every other event goes on.
+	// Tapping the tree knocks one bauble off (she may chase it), and now and
+	// then she bats one down herself. Once the last bauble is gone the tree
+	// wobbles and topples over; she gets a fright, clears it away, orders a
+	// new one from Meow Prime on her tablet and sets it up again (only while
+	// it is Christmas time, otherwise the fallen tree is simply packed away).
+	// Which baubles are gone and whether the tree lies on the floor is kept
+	// in localStorage, so a reload shows the same tree.
 	function treeRows(lit) {
 		const w = 23, h = 34, rows = [];
 		const L = lit === true ? "Y" : "y";
@@ -377,9 +383,6 @@
 						ch = (x + y) % 5 === 0 ? "f" : "E";
 						if (Math.abs(cx) === half) ch = "F";
 						if (y % 4 === 2 && (x * 3 + y) % 7 === 0) ch = lit === "dark" ? "f" : (x + y) % 2 ? L : (lit === true ? "y" : "Y");
-						if (y === 9 && cx === -4) ch = "R";
-						if (y === 17 && cx === 5) ch = "j";
-						if (y === 25 && cx === -6) ch = "u";
 					}
 				} else if (Math.abs(cx) <= 1) ch = "d";
 				else if (y >= 32 && Math.abs(cx) <= 4) ch = "R";
@@ -389,8 +392,26 @@
 		}
 		return rows;
 	}
-	const BAUBLE = [".Y.", "nnn", "nin", ".n."];
+	const TREE_H = 34;
+	// where the baubles hang: [x from the middle, row of the cap] in tree pixels
+	const SLOTS = [[-4, 7], [4, 6], [0, 12], [-6, 15], [5, 16], [-2, 20], [-6, 24], [5, 23], [1, 26]];
+	const BCOL = ["R", "n", "Y", "j", "u", "a", "n", "R", "j"];
+	const baubleRows = function (i) { const c = BCOL[i % BCOL.length]; return [".S.", "i" + c + c, c + c + c, "." + c + "."]; };
+	const TABLET = [
+		["kkkkkkkkkkk", "kAAAAEAAAAk", "kAAAEEEAAAk", "kAAEEEEEAAk", "kAAAAdAAAAk", "kkkkkkkkkkk"],
+		["kkkkkkkkkkk", "kAAAAAAAFAk", "kAAAAAAFAAk", "kAFAAAFAAAk", "kAAFAFAAAAk", "kkkkkkkkkkk"]
+	];
 	const backOut = function (t) { t = clamp(t, 0, 1); const s = 1.9; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
+	const dust = function (self, x, y, n, dir, size) { if (HE.anim20 && HE.anim20.dust) HE.anim20.dust(self, x, y, n, dir, size); };
+
+	const XKEY = "MMM-Hildegard.xmas";
+	const loadX = function () { try { return JSON.parse(root.localStorage.getItem(XKEY) || "null") || {}; } catch (e) { return {}; } };
+	HE.prototype.saveXmas = function () {
+		const x = this.xmas;
+		const st = x ? { gone: [], fallen: x.fallen ? 1 : 0, day: x.day } : {};
+		if (x) x.baubles.forEach(function (b, i) { if (!b) st.gone.push(i); });
+		try { root.localStorage.setItem(XKEY, JSON.stringify(st)); } catch (e) { /* ignore */ }
+	};
 
 	HE.prototype.xmasSpot = function () {
 		let f = 0.8;
@@ -400,35 +421,125 @@
 	};
 	// instant: the finished tree (after a reload); otherwise a dark, folded one
 	HE.prototype.buildXmas = function (instant, x) {
-		const S = this.S;
 		if (x == null) x = this.xmasSpot();
+		if (this.xmas) this.removeXmas(0.5);
+		const st = instant ? loadX() : {};
 		const tree = this.prop([treeRows(true), treeRows(false), treeRows("dark")], { x: x, y: this.floorY, layer: "back", keep: true, fadeIn: instant ? 1.5 : 0 });
 		if (!instant) { tree.sy = 0.001; tree.frame = 2; }
-		this.xmas = { x: x, tree: tree, bauble: null, day: this.evCtx ? this.evCtx.day : null, lit: !!instant, ready: !!instant };
-		if (instant) this.hangBauble();
+		const xm = this.xmas = {
+			x: x, tree: tree, baubles: SLOTS.map(function () { return null; }), dir: x > this.W / 2 ? -1 : 1,
+			day: st.day || (this.evCtx ? this.evCtx.day : null), lit: !!instant, ready: !!instant
+		};
+		if (instant && st.fallen) {
+			// it was lying on the floor when the page reloaded
+			xm.fallen = xm.down = true; xm.downT = 0;
+			xm.lit = xm.ready = false;
+			tree.rot = xm.dir * 90;
+			tree.y = this.floorY - 11 * this.S;
+		} else if (instant) this.hangBaubles(st.gone || [], true);
 		this.refreshSurfaces();
-		return this.xmas;
+		return xm;
 	};
 	HE.prototype.finishXmas = function () {
 		const x = this.xmas;
 		if (!x) return;
 		x.tree.sy = 1;
 		x.lit = x.ready = true;
-		if (!x.bauble) this.hangBauble();
+		if (!x.baubles.some(Boolean)) this.hangBaubles([], true);
+		this.saveXmas();
 		this.refreshSurfaces();
 	};
 	HE.prototype.removeXmas = function (fade) {
 		const x = this.xmas;
 		if (!x) return;
+		const self = this;
 		this.killProp(x.tree, fade);
-		if (x.bauble) this.killProp(x.bauble, fade);
+		x.baubles.forEach(function (b) { if (b) self.killProp(b, fade); });
 		this.xmas = null;
 		this.refreshSurfaces();
 	};
-	HE.prototype.hangBauble = function () {
-		const x = this.xmas, S = this.S;
-		x.bauble = this.prop(BAUBLE, { x: x.x + 7 * S, y: this.floorY - 19 * S, ay: 0, layer: "back", keep: true, fadeIn: 1 });
+	// hang all baubles except the ones in gone; instant: fade in, else one
+	// after the other springs onto the branches
+	HE.prototype.hangBaubles = function (gone, instant) {
+		const x = this.xmas;
+		for (let i = 0; i < SLOTS.length; i++) {
+			if (x.baubles[i] || gone.indexOf(i) >= 0) continue;
+			const b = this.prop(baubleRows(i), { x: x.x, y: this.floorY, ay: 0, layer: "back", keep: true, fadeIn: instant ? 1 : 0 });
+			b.sw = 0; b.va = 0;
+			if (!instant) FX.popIn(b, 0.35, i * 0.18);
+			x.baubles[i] = b;
+		}
+		this.placeBaubles(0);
 	};
+	// baubles follow the tree (its spring, sway and fall) and swing a little
+	HE.prototype.placeBaubles = function (dt) {
+		const x = this.xmas, S = this.S, tr = x.tree;
+		const th = (tr.rot || 0) * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+		for (let i = 0; i < SLOTS.length; i++) {
+			const b = x.baubles[i];
+			if (!b) continue;
+			const dx = SLOTS[i][0] * S, dy = (SLOTS[i][1] - TREE_H) * S * tr.sy;
+			b.x = tr.x + dx * cs - dy * sn;
+			b.y = tr.y + dx * sn + dy * cs;
+			if (dt) { b.va += (-b.sw * 70 - b.va * 2.5) * dt; b.sw += b.va * dt; }
+			b.rot = (tr.rot || 0) + b.sw;
+		}
+	};
+	// the tree sways (a = degrees)
+	HE.prototype.shakeXmas = function (a) {
+		const x = this.xmas;
+		if (!x) return;
+		x.shake = { t: 0, a: a || 3 };
+		const self = this;
+		x.baubles.forEach(function (b) { if (b) b.va += rand(-1, 1) * 120 * (a || 3) / 3; });
+	};
+	// bauble i falls off and becomes a toy that rolls along the floor
+	HE.prototype.dropBauble = function (i, push) {
+		const x = this.xmas, S = this.S;
+		const b = x.baubles[i];
+		if (!b) return null;
+		x.baubles[i] = null;
+		this.killProp(b);
+		const toy = this.makeToy("bauble", baubleRows(i), {
+			x: b.x, y: b.y + 4 * S, vx: push * rand(50, 120) * S / 4, vy: -rand(40, 130) * S / 4,
+			life: rand(45, 70), bounce: 0.45, boring: 0, roll: true
+		});
+		toy.surf = null;
+		toy.onCatch = function (cat) {
+			toy.vx = cat.cat.facing * rand(160, 320) * S / 4;
+			toy.vy = -rand(80, 200) * S / 4;
+			toy.surf = null;
+		};
+		if (!x.baubles.some(Boolean)) { x.fallen = true; x.shake = null; x.topple = { t: 0, ang: 0, w: 0 }; }
+		this.saveXmas();
+		return toy;
+	};
+	// a tap on the tree knocks the bauble nearest to the finger off
+	HE.prototype.tapXmas = function (px, py) {
+		const x = this.xmas, S = this.S;
+		if (!x || !x.ready || x.packing || x.fallen) return false;
+		if (Math.abs(px - x.x) > 12 * S || py < this.floorY - (TREE_H + 2) * S || py > this.floorY + 2 * S) return false;
+		let best = -1, bd = Infinity;
+		x.baubles.forEach(function (b, i) {
+			if (!b) return;
+			const d = Math.hypot(b.x - px, b.y + 2 * S - py);
+			if (d < bd) { bd = d; best = i; }
+		});
+		// right on her: a tap that is not on a bauble pets her instead
+		const c = this.cat;
+		if (bd > 5 * S && this.cfg.petting && Math.abs(px - c.x) < 14 * S && py < c.y + 3 * S && py > c.y - 22 * S) return false;
+		this.shakeXmas(2.5);
+		if (best < 0) return true;
+		const sx = SLOTS[best][0];
+		const toy = this.dropBauble(best, sx ? Math.sign(sx) : (chance(0.5) ? 1 : -1));
+		// she comes running (not while asleep, and not out of an event)
+		if (toy && !x.fallen && !this.sleeping && this.cat.mode === "ground" && !this.eventBusy() && chance(0.75)) {
+			this.wakeRequest = true;
+			this.interrupt(this.bPlay(toy), "play bauble");
+		}
+		return true;
+	};
+
 	// a box she pushes along the floor in front of her
 	const pushBox = function* (self, box, toX, dir) {
 		const S = self.S, c = self.cat;
@@ -446,7 +557,14 @@
 	HE.addDecor({
 		id: "xmas", setup: "baum", teardown: "baumab", event: "weihnachten",
 		active: function (ctx) { return ctx.xmasTree; },
-		build: function () { this.buildXmas(true); }
+		// after a restart of the mirror she sets the tree up again with the
+		// whole animation (Marc's wish) instead of it just standing there
+		build: function () {
+			this.removeXmas();
+			delete this.decorUp.xmas;
+			this.decorRestart = true;
+			try { root.localStorage.removeItem(XKEY); } catch (e) { /* ignore */ }
+		}
 	});
 
 	HE.addEvent({
@@ -454,16 +572,17 @@
 		run: function* (ev, ctx) {
 			const S = this.S, c = this.cat;
 			if (!ctx.xmasTree) this.decorForced.xmas = true; // started by hand
-			if (this.xmas) { this.finishXmas(); this.setDecor("xmas", true); return; }
+			if (this.xmas && !this.xmas.fallen) { this.finishXmas(); this.setDecor("xmas", true); return; }
+			if (this.xmas) this.removeXmas(1);
 			const self = this;
 			ev.undo.push(function () {
-				if (self.xmas && !self.xmas.ready) { self.finishXmas(); self.setDecor("xmas", true); }
+				if (self.xmas && !self.xmas.ready && !self.xmas.fallen) { self.finishXmas(); self.setDecor("xmas", true); }
 			});
 			if (c.surf !== "floor") { if (!(yield* this.goTo("floor", c.x, 18 * S))) return; }
 			const r = this.surfRange(this.surfaces.floor);
 			const tx = this.xmasSpot();
 			const dir = tx >= c.x ? 1 : -1;
-			// a box drops in next to her
+			// a box is delivered next to her
 			const bx = clamp(Math.abs(tx - c.x) > 70 * S ? tx - dir * 40 * S : c.x + dir * 30 * S, r[0] + 20 * S, r[1] - 20 * S);
 			const box = HE.makeBox(this, bx);
 			let landed = false;
@@ -471,7 +590,7 @@
 			this.lookAt(box);
 			yield* this.hold(0.4, "stand", { head: { eyes: "wide" } }, "up");
 			let w = 0;
-			while (!landed && w < 4) w += yield;
+			while (!landed && w < 15) w += yield;
 			this.emote("bang");
 			yield* this.hold(1, "crouch", { head: { eyes: "wide" } }, "low");
 			// push it to its place
@@ -498,11 +617,16 @@
 			x.lit = true;
 			this.emoteArt(EM.spark, 1.2, 0);
 			yield* this.hold(1.2, "sitUp", { paws: "hold", head: { eyes: "happy" } }, "up");
-			// and a bauble
-			this.hangBauble();
+			// and the baubles, one after the other
+			this.hangBaubles([], false);
 			x.day = ctx.day;
-			this.lookAt(x.bauble);
-			yield* this.hold(1.2, "sit", { head: { eyes: "happy" } }, "up");
+			this.saveXmas();
+			this.lookAt(x.baubles[2]);
+			for (let i = 0; i < 3; i++) {
+				yield* this.hold(0.18, "sitUp", { paws: "up", head: { eyes: "open" } }, "up");
+				yield* this.hold(0.4, "sitUp", { paws: "hold", head: { eyes: "happy" } }, "up");
+			}
+			yield* this.hold(0.6, "sit", { head: { eyes: "happy" } }, "up");
 			this.emote("heart");
 			yield* this.hold(1.5, "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
 			this.lookNo();
@@ -516,22 +640,41 @@
 			const S = this.S, c = this.cat;
 			this.decorForced.xmas = false;
 			const x = this.xmas;
-			if (!x) { this.setDecor("xmas", false); return; }
+			if (!x) { this.setDecor("xmas", false); this.saveXmas(); return; }
 			x.packing = true;
 			const self = this;
-			ev.undo.push(function () { if (self.xmas) self.removeXmas(1); self.setDecor("xmas", false); });
+			ev.undo.push(function () { if (self.xmas) self.removeXmas(1); self.setDecor("xmas", false); self.saveXmas(); });
 			const r = this.surfRange(this.surfaces.floor);
 			const side = x.x > (r[0] + r[1]) / 2 ? -1 : 1;
+			if (x.fallen) {
+				// it lies on the floor anyway: she sighs and it is cleared away
+				if (!(yield* this.goTo("floor", clamp(x.x - x.dir * 16 * S, r[0], r[1]), 15 * S))) return;
+				c.facing = x.dir;
+				this.lookAt(x.tree);
+				this.emoteArt(EM.dots, 1.4);
+				yield* this.hold(1.6, "sit", { head: { eyes: "half" } }, "low");
+				for (let i = 0; i < 3; i++) dust(this, x.x + x.dir * (8 + i * 10) * S, this.floorY, 2, 0, 1);
+				this.removeXmas(1.4);
+				yield* this.hold(1.6, "sit", { head: { eyes: "open" } }, "sit");
+				this.lookNo();
+				this.setDecor("xmas", false);
+				this.saveXmas();
+				return;
+			}
 			if (!(yield* this.goTo("floor", x.x + side * 24 * S, 15 * S))) return;
 			c.facing = -side;
 			this.lookAt(x.tree);
 			yield* this.hold(1, "sit", { head: { eyes: "open" } }, "sit");
 			this.emoteArt(EM.dots, 1.4);
 			yield* this.hold(1.6, "sit", { head: { eyes: "half" } }, "low");
-			if (x.bauble) {
+			if (x.baubles.some(Boolean)) {
 				yield* this.hold(0.5, "sitUp", { paws: "up", head: { eyes: "open" } }, "up");
-				this.killProp(x.bauble, 0.4);
-				x.bauble = null;
+				for (let i = 0; i < x.baubles.length; i++) {
+					if (!x.baubles[i]) continue;
+					this.killProp(x.baubles[i], 0.4);
+					x.baubles[i] = null;
+					yield* this.hold(0.12, "sitUp", { paws: i % 2 ? "up" : "hold", head: { eyes: "open" } }, "up");
+				}
 				yield* this.hold(0.4, "sitUp", { paws: "hold", head: { eyes: "open" } }, "up");
 			}
 			x.lit = false;
@@ -541,11 +684,12 @@
 			let landed = false;
 			box.onLand = function () { landed = true; };
 			let w = 0;
-			while (!landed && w < 4) w += yield;
+			while (!landed && w < 15) w += yield;
 			x.ready = false;
 			this.refreshSurfaces();
 			yield* this.hold(0.8, "crouch", { head: { eyes: "wide" } }, "back", function (e) { const t = clamp(e / 0.8, 0, 1); x.tree.sy = Math.max(0.001, 1 + 0.06 * Math.sin(t * 3) - t * t * 1.06); });
 			this.removeXmas();
+			this.saveXmas();
 			yield* this.hold(0.6, "sit", { head: { eyes: "open" } }, "sit");
 			// push the box out of the picture (she stays inside)
 			const dir = box.x < this.W / 2 ? -1 : 1;
@@ -565,15 +709,121 @@
 		}
 	});
 
+	// The tree lies on the floor: she gets a fright, clears it away, orders a
+	// new one from Meow Prime on her tablet and sets it up again.
+	HE.addEvent({
+		id: "baumneu", title: "Neuen Weihnachtsbaum bestellen", seasonal: true, random: false, wakes: true,
+		run: function* (ev, ctx) {
+			const S = this.S, c = this.cat, self = this;
+			const x = this.xmas;
+			if (x && !x.fallen) return;
+			ev.undo.push(function () {
+				// cut short after the old tree was cleared away: the decoration
+				// logic sets a fresh one up later
+				if (!self.xmas) self.setDecor("xmas", false);
+			});
+			if (c.surf !== "floor") { if (!(yield* this.goTo("floor", c.x, 18 * S))) return; }
+			const r = this.surfRange(this.surfaces.floor);
+			if (x) {
+				const mid = x.x + x.dir * 17 * S;
+				this.lookAt(mid, this.floorY - 8 * S);
+				c.facing = mid > c.x ? 1 : -1;
+				if (Math.abs(mid - c.x) < 60 * S) {
+					this.emote("bang");
+					yield* this.hold(1.1, "arch", { head: { eyes: "wide", ears: "flat" } }, "puff");
+				} else yield* this.hold(0.8, "stand", { head: { eyes: "wide" } }, "up");
+				yield* this.hold(0.6, "sit", { head: { eyes: "wide" } }, "low");
+				// over to the stand; a sniff and a sigh
+				if (!(yield* this.goTo("floor", clamp(x.x - x.dir * 16 * S, r[0], r[1]), 15 * S))) return;
+				c.facing = x.dir;
+				yield* this.hold(0.5, "stand", { low: 1, head: { eyes: "open" } }, "up");
+				yield* this.hold(0.9, "stand", { headDx: 1, headDy: 3, head: { eyes: "half" } }, "up");
+				yield* this.hold(0.3, "sit", { head: { eyes: "open" } }, "up");
+				this.emoteArt(EM.dots, 1.4);
+				yield* this.hold(1.5, "sit", { head: { eyes: "half", ears: "flat" } }, "low");
+				// it goes away in a puff of dust
+				for (let i = 0; i < 3; i++) dust(this, x.x + x.dir * (8 + i * 10) * S, this.floorY, 2, 0, 1);
+				this.removeXmas(1.4);
+				this.saveXmas();
+				yield* this.hold(1.6, "sit", { head: { eyes: "open" } }, "sit");
+			}
+			// order a new one
+			const tab = this.prop(TABLET, { x: clamp(c.x + c.facing * 13 * S, r[0], r[1]), y: this.floorY, fadeIn: 0.5 });
+			this.lookAt(tab);
+			yield* this.hold(0.7, "sit", { head: { eyes: "open" } }, "low");
+			for (let i = 0; i < 3; i++) {
+				yield* this.hold(0.16, "sit", { paw: "high", head: { eyes: "open" } }, "low");
+				yield* this.hold(0.3, "sit", { head: { eyes: "open" } }, "low");
+			}
+			tab.frame = 1;
+			this.say("Meow Prime: 1× Weihnachtsbaum!", 2.6);
+			yield* this.hold(1.2, "sit", { head: { eyes: "happy" } }, "up");
+			this.emote("heart");
+			yield* this.hold(1.4, "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
+			this.killProp(tab, 0.6);
+			this.lookNo();
+			yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "sit");
+			// ... and here it comes
+			yield* HE.findEvent("baum").run.call(this, ev, ctx);
+		}
+	});
+
 	HE.addEvent({
 		id: "weihnachten", n: 36, title: "Weihnachts-Chaos", seasonal: true,
-		weight: function () { return this.xmas && this.xmas.ready && this.xmas.bauble ? 1.2 : 0; },
-		tick: function () {
+		weight: function () { const x = this.xmas; return x && x.ready && !x.fallen && x.baubles.some(Boolean) ? 1.5 : 0; },
+		// she bats a bauble down most days
+		daily: function (ctx) { const x = this.xmas; return x && x.ready && !x.fallen && x.baubles.some(Boolean) ? { from: 9, to: 20, chance: 0.75 } : null; },
+		tick: function (dt) {
 			const x = this.xmas;
 			if (!x) return;
-			x.tree.frame = x.lit ? Math.floor(this.t / 0.7) % 2 : 2;
-			// a new bauble the next day
-			if (x.ready && x.lit && !x.packing && !x.bauble && x.day && this.evCtx && x.day !== this.evCtx.day) this.hangBauble();
+			const S = this.S, tr = x.tree;
+			tr.frame = x.lit ? Math.floor(this.t / 0.7) % 2 : 2;
+			// sway after a tap or a bump
+			if (x.shake && !x.fallen) {
+				const sh = x.shake;
+				sh.t += dt;
+				const k = Math.max(0, 1 - sh.t / 2.2);
+				tr.rot = Math.sin(sh.t * 9) * sh.a * k * k;
+				if (k <= 0) { tr.rot = 0; x.shake = null; }
+			}
+			// no baubles left: it wobbles and topples over (towards the middle of the screen)
+			const tp = x.topple;
+			if (tp && this.cat.surf !== "xmas") {
+				if (x.ready) { x.ready = false; this.refreshSurfaces(); }
+				tp.t += dt;
+				if (tp.t < 1.4) {
+					const u = tp.t / 1.4;
+					tr.rot = x.dir * (Math.sin(tp.t * 11) * lerp(2, 7, u) + u * u * 6);
+					tp.ang = Math.abs(tr.rot);
+				} else {
+					tp.w += (90 + 900 * Math.sin(tp.ang * Math.PI / 180)) * dt;
+					tp.ang += tp.w * dt;
+					if (tp.ang >= 90) {
+						tp.ang = 90;
+						if (tp.w > 90) {
+							if (!tp.hit) {
+								tp.hit = true;
+								x.lit = false;
+								dust(this, x.x + x.dir * 30 * S, this.floorY, 4, 0, 1.4);
+								dust(this, x.x + x.dir * 14 * S, this.floorY, 3, 0, 1.1);
+							}
+							tp.w = -tp.w * 0.22;
+						} else { x.topple = null; x.down = true; x.downT = 0; }
+					}
+					tr.rot = x.dir * tp.ang;
+				}
+				tr.y = this.floorY - Math.sin(Math.abs(tr.rot) * Math.PI / 180) * 11 * S;
+			}
+			this.placeBaubles(dt);
+			// lying on the floor: once she is free, a new tree is ordered (only
+			// at Christmas time; otherwise the teardown clears it away)
+			if (x.down) {
+				x.downT += dt;
+				const season = (this.evCtx && this.evCtx.xmasTree) || this.decorForced.xmas;
+				if (season && x.downT > 1.2 && this.cfg.events && !this.ev && !this.pending && !this.offscreenOK && !this.rod && !this.carried) {
+					if ((this._xmasTry = (this._xmasTry || 0) - dt) <= 0) { this._xmasTry = 2; this.startEvent("baumneu", true); }
+				}
+			}
 		},
 		surfaces: function (surfaces) {
 			const x = this.xmas;
@@ -585,45 +835,48 @@
 		run: function* (ev, ctx) {
 			const S = this.S, c = this.cat;
 			// started by hand without a tree: set it up first
-			if (!this.xmas || !this.xmas.ready) yield* HE.findEvent("baum").run.call(this, ev, ctx);
+			if (!this.xmas || this.xmas.fallen || !this.xmas.ready) yield* HE.findEvent("baum").run.call(this, ev, ctx);
 			const x = this.xmas;
-			if (!x || !x.ready) return;
-			if (!x.bauble) this.hangBauble();
-			this.lookAt(x.bauble);
-			if (!(yield* this.goTo("floor", clamp(x.x + (c.x < x.x ? -1 : 1) * 24 * S, this.surfRange(this.surfaces.floor)[0], this.surfRange(this.surfaces.floor)[1]), 15 * S))) return;
+			if (!x || !x.ready || x.fallen) return;
+			if (!x.baubles.some(Boolean)) return;
+			const fr = this.surfRange(this.surfaces.floor);
+			if (!(yield* this.goTo("floor", clamp(x.x + (c.x < x.x ? -1 : 1) * 24 * S, fr[0], fr[1]), 15 * S))) return;
 			c.facing = x.x > c.x ? 1 : -1;
+			// the bauble on her side, as low as possible
+			let bi = -1, bs = -Infinity;
+			x.baubles.forEach(function (b, i) { if (b) { const s = SLOTS[i][1] - Math.abs(SLOTS[i][0] + c.facing * 11) * 0.5; if (s > bs) { bs = s; bi = i; } } });
+			const b = x.baubles[bi];
+			this.lookAt(b);
 			yield* this.hold(1.4, "sit", { head: { eyes: "wide" } }, "low");
 			yield* this.hold(0.8, "crouch", { head: { eyes: "wide" } }, "low", function (e) {
 				this.setPose("crouch", { wiggle: Math.floor(e / 0.09) % 2, head: { eyes: "wide" } }, "low");
 			});
 			if (!(yield* this.goTo("xmas", x.x, 20 * S))) return;
-			// the tree sways
-			x.tree.update = function (p) { p.rot = Math.sin(p.t * 9) * 3 * Math.max(0, 1 - (p.t - x.sway0) / 2.5); };
-			x.sway0 = x.tree.t;
-			const b = x.bauble;
+			this.shakeXmas(3);
 			c.facing = b.x > c.x ? 1 : -1;
 			yield* this.hold(0.6, "sit", { head: { eyes: "wide" } }, "low");
-			b.update = function (p, dt) {
-				p.va = (p.va || 0) + (-p.rot * 70 - p.va * 2.5) * dt;
-				p.rot += p.va * dt;
-			};
 			for (let i = 0; i < 3; i++) {
 				yield* this.hold(0.14, "sit", { paw: "high", head: { eyes: "wide" } }, "low");
-				b.va = (b.va || 0) + (i % 2 ? -1 : 1) * 260;
+				if (b.dead) break;
+				b.va += (i % 2 ? -1 : 1) * 260;
 				yield* this.hold(0.32, "sit", { head: { eyes: "wide" } }, "low");
 			}
 			// off it goes
-			this.killProp(b);
-			x.bauble = null;
+			const toy = x.baubles[bi] ? this.dropBauble(bi, c.facing) : null;
 			x.day = this.eventCtx().day;
-			const toy = this.makeToy("bauble", BAUBLE, { x: b.x, y: b.y + 3 * S, vx: c.facing * rand(60, 120) * S / 4, vy: -rand(80, 160) * S / 4, life: 600, bounce: 0.4, boring: 30 });
-			toy.surf = null;
-			x.sway0 = x.tree.t;
-			this.lookAt(toy);
+			this.saveXmas();
+			this.shakeXmas(2);
+			if (toy) {
+				toy.vx = c.facing * rand(60, 120) * S / 4;
+				toy.boring = 30;
+				this.lookAt(toy);
+			}
 			yield* this.hold(1.6, "eat", { dip: 1, head: { eyes: "wide" } }, "up");
 			this.emote("heart");
 			yield* this.hold(1.2, "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
-			yield* this.goTo("floor", clamp(toy.x + 14 * S, this.surfRange(this.surfaces.floor)[0], this.surfRange(this.surfaces.floor)[1]), 16 * S);
+			// down from the tree before it topples
+			if (toy && !toy.dead) yield* this.goTo("floor", clamp(toy.x + 14 * S, fr[0], fr[1]), 16 * S);
+			else if (c.surf === "xmas") yield* this.goTo("floor", clamp(x.x + c.facing * 22 * S, fr[0], fr[1]), 16 * S);
 			this.lookNo();
 		}
 	});
