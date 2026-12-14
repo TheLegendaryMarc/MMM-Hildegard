@@ -54,6 +54,8 @@ Module.register("MMM-Hildegard", {
 		furnitureItems: ["bed", "bowl", "fountain", "post", "tunnel", "grass"],
 		furnitureMinutes: 5,
 		furnitureMax: 3,
+		furnitureShop: true,
+		furnitureShopAutoClose: 20000,
 		randomFurniture: true,
 		randomFurnitureInterval: [30, 60],
 		debug: false
@@ -64,7 +66,7 @@ Module.register("MMM-Hildegard", {
 			this.file("hildegard/events.js"), this.file("hildegard/delivery.js"), this.file("hildegard/events-1.js"), this.file("hildegard/events-2.js"),
 			this.file("hildegard/events-3.js"), this.file("hildegard/events-4.js"), this.file("hildegard/events-5.js"),
 			this.file("hildegard/events-6.js"), this.file("hildegard/weather.js"), this.file("hildegard/dance.js"), this.file("hildegard/fart.js"),
-			this.file("hildegard/furniture.js")];
+			this.file("hildegard/furniture.js"), this.file("hildegard/shop.js")];
 	},
 
 	getStyles: function () {

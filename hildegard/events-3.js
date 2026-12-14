@@ -546,12 +546,13 @@
 	// a box she pushes along the floor in front of her
 	const pushBox = function* (self, box, toX, dir) {
 		const S = self.S, c = self.cat;
-		if (!(yield* self.goTo("floor", box.x - dir * 17 * S, 15 * S))) return false;
+		const gap = (HE.boxArt && HE.boxArt.w ? HE.boxArt.w / 2 + 1 : 17) * S;
+		if (!(yield* self.goTo("floor", box.x - dir * gap, 15 * S))) return false;
 		c.facing = dir;
 		yield* self.hold(0.4, "crouch", { head: { eyes: "open" } }, "low");
 		self.walkOpts = { low: 3 };
-		box.update = function () { box.x = c.x + c.facing * 17 * S; };
-		const ok = yield* self.goTo("floor", toX - dir * 17 * S, 10 * S);
+		box.update = function () { box.x = c.x + c.facing * gap; };
+		const ok = yield* self.goTo("floor", toX - dir * gap, 10 * S);
 		box.update = null;
 		self.walkOpts = null;
 		return ok;

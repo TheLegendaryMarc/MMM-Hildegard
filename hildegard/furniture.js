@@ -184,6 +184,8 @@
 		tunnel: tunnelArt(),
 		grass: grassArt()[1]
 	};
+	HE.FURNITURE_ICONS = ICONS; // for the Meow Prime shop window (shop.js)
+	HE.furnArt = art;
 
 	// ------------------------------------------------------------ the menu
 

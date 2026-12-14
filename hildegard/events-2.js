@@ -815,11 +815,28 @@
 		["..nnnn...", ".nnnnnnD.", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnpp.", ".nnnnn...", ".nnnnn...", "..nnnn...", "..DDDD...", "...DD....", "...DD....", "..kkk...."],
 		[".........", ".........", ".........", "...nnnn..", "..nnnnnnD", "...pppp..", "..nnnnn..", ".nnnnnn..", ".nnnnnpp.", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."]
 	];
-	const PARCEL = [
-		["..............", "..............", "..............", "CCCCCCnnCCCCCC", "CccccCnnCccccC", "CccccCnnCccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"],
-		["Cc..........cC", ".Cc........cC.", "..Cc......cC..", "CCUUUUUUUUUUCC", "CccccccccccccC", "CccccccccccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"]
-	];
-	// a parcel prop with the "Meow Prime" label on it; .open() pops the flaps
+	// Marc wanted the cartons bigger, with the Meow Prime logo printed on.
+	const PW = 22, PH = 18;
+	const PARCEL = (function () {
+		const fill = function (ch) { return ch.repeat(PW - 2); };
+		const half = PW / 2;
+		const body = [];
+		for (let i = 0; i < PH - 4; i++) body.push("C" + fill("c") + "C");
+		body.push("C".repeat(PW));
+		const empty = ".".repeat(PW);
+		// closed: tape over the middle of the lid
+		const closed = [empty, empty, empty, "C".repeat(half - 1) + "nn" + "C".repeat(half - 1)]
+			.concat(body.map(function (r, i) { return i < 2 ? r.slice(0, half) + "nn" + r.slice(half + 2) : r; }));
+		// open: the flaps pop up
+		const open = [
+			"Cc" + ".".repeat(PW - 4) + "cC",
+			".Cc" + ".".repeat(PW - 6) + "cC.",
+			"..Cc" + ".".repeat(PW - 8) + "cC..",
+			"CC" + "U".repeat(PW - 4) + "CC"
+		].concat(body);
+		return [closed, open];
+	})();
+	// a parcel prop with the Meow Prime logo on it; .open() pops the flaps
 	function parcel(self, x, y) {
 		const S = self.S;
 		const box = document.createElement("div");
@@ -827,12 +844,8 @@
 		const cv = PARCEL.map(function (r) { return HE.eventArt(r, S); });
 		cv[1].style.display = "none";
 		box.appendChild(cv[0]); box.appendChild(cv[1]);
-		const lab = document.createElement("div");
-		lab.textContent = "Meow Prime";
-		lab.style.cssText = "position:absolute;left:" + 3 * S + "px;top:" + 6 * S + "px;width:" + 8 * S + "px;height:" + 3 * S + "px;line-height:" + 1.5 * S + "px;" +
-			"text-align:center;font:bold " + Math.round(1.45 * S) + "px Arial,sans-serif;color:#1f3266;letter-spacing:-0.03em;overflow:hidden;white-space:normal;word-spacing:9em";
-		box.appendChild(lab);
-		const p = self.prop(box, { x: x, y: y, w: 14 * S, h: 13 * S });
+		if (HE.printLogo) HE.printLogo(box, S, 2.5, 6, PW - 5, true);
+		const p = self.prop(box, { x: x, y: y, w: PW * S, h: PH * S });
 		p.open = function () { cv[0].style.display = "none"; cv[1].style.display = ""; };
 		return p;
 	}
@@ -847,7 +860,7 @@
 			const stop = c.x - dir * 30 * S;
 			const man = this.prop(COURIER, { x: left ? -10 * S : this.W + 10 * S, y: this.floorY, layer: "back" });
 			man.flip = dir;
-			const box = parcel(this, man.x, this.floorY - 5 * S);
+			const box = parcel(this, man.x, this.floorY - 3 * S);
 			let phase = "in", v = 0, dist = 0, carry = true;
 			man.update = function (p, dt) {
 				if (phase === "in" || phase === "out") {
@@ -860,7 +873,7 @@
 					if (phase === "in" && Math.abs(d) < 0.5 * S) { p.x = tx; phase = "wait"; p.frame = 0; }
 					if (phase === "out" && Math.abs(d) < 2 * S) this.killProp(p);
 				}
-				if (carry) { box.x = p.x + dir * 6 * S; box.y = this.floorY - 5 * S - (p.frame === 1 ? S : 0); }
+				if (carry) { box.x = p.x + dir * 9 * S; box.y = this.floorY - 3 * S - (p.frame === 1 ? S : 0); }
 			};
 			this.lookAt(man);
 			c.facing = -dir;
@@ -869,7 +882,7 @@
 			while (phase === "in" && w < 15) { this.setPose("sit", { head: { eyes: "wide", ears: w > 1 ? "twitchR" : "up" } }, "up"); w += yield; }
 			// he bends down and puts the parcel on the floor
 			man.frame = 2; phase = "put"; carry = false;
-			FX.glide(box, man.x + dir * 8 * S, this.floorY, 0.45);
+			FX.glide(box, man.x + dir * 12 * S, this.floorY, 0.45);
 			yield* this.hold(0.6, "sit", { head: { eyes: "wide" } }, "up");
 			man.frame = 0;
 			this.lookAt(box);
@@ -886,7 +899,7 @@
 			this.lookAt(box);
 			// sniff ... tap ... open!
 			const side = c.x < box.x ? -1 : 1;
-			yield* this.walkTo(box.x + side * 15 * S, 10 * S);
+			yield* this.walkTo(box.x + side * 19 * S, 10 * S);
 			c.facing = -side;
 			yield* this.hold(0.5, "stand", { low: 1, head: { eyes: "open" } }, "up");
 			yield* this.hold(0.9, "stand", { headDx: 1, headDy: 3, head: { eyes: "half" } }, "up");
@@ -901,7 +914,7 @@
 			this.emote("bang");
 			const fish = this.spawnToy("treat");
 			if (fish) {
-				fish.x = box.x; fish.y = this.floorY - 11 * S; fish.vy = -300 * S / 4; fish.vx = side * 28 * S / 4; fish.surf = null; fish.eating = true; fish.life = 60;
+				fish.x = box.x; fish.y = this.floorY - 16 * S; fish.vy = -300 * S / 4; fish.vx = side * 28 * S / 4; fish.surf = null; fish.eating = true; fish.life = 60;
 				FX.toyIn(fish, 0.15);
 				this.lookAt(fish);
 			}

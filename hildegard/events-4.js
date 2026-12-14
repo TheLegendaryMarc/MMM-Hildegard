@@ -556,9 +556,10 @@
 			if (!(yield* this.goTo(best, x0 + dir * 4 * S, 15 * S))) return;
 			// the ship rises out of the waves
 			const waves = this.prop(WAVES, { x: x0, y: s.y + 1 * S, op: 0.85, fadeIn: 0.6 });
-			const front = HE.boxFront ? this.prop(HE.boxFront(this), { w: 32 * S, h: 9 * S, x: x0, y: s.y }) : this.prop(HE.boxArt.front, { x: x0, y: s.y });
-			const back = this.prop(HE.boxArt.back, { x: x0, y: s.y - 8 * S, layer: "back" });
-			const sail = this.prop(SAIL, { x: x0 - dir * 6 * S, y: s.y - 9 * S, layer: "back" });
+			const BA = HE.boxArt, bdy = (BA.backDy || 8) * S;
+			const front = HE.boxFront ? this.prop(HE.boxFront(this), { w: (BA.w || 32) * S, h: (BA.h || 9) * S, x: x0, y: s.y }) : this.prop(BA.front, { x: x0, y: s.y });
+			const back = this.prop(BA.back, { x: x0, y: s.y - bdy, layer: "back" });
+			const sail = this.prop(SAIL, { x: x0 - dir * 6 * S, y: s.y - bdy - 1 * S, layer: "back" });
 			sail.flip = dir;
 			const ship = [front, back, sail];
 			// Meow Prime delivers the ship (a box with a sail), then the eye patch
@@ -572,7 +573,7 @@
 			// she lands in it: the box dips
 			yield* this.hold(1.2, "sit", { head: { eyes: "open", look: 1 } }, "sit", function (e) {
 				const d = Math.sin(Math.min(1, e / 0.8) * Math.PI) * (1 - e / 1.2) * 1.2 * S;
-				front.y = s.y + d; back.y = s.y - 8 * S + d; sail.y = s.y - 9 * S + d; c.y = s.y + d;
+				front.y = s.y + d; back.y = s.y - bdy + d; sail.y = s.y - bdy - 1 * S + d; c.y = s.y + d;
 			});
 			const T = Math.abs(x1 - x0) / (14 * S);
 			yield* this.hold(T, "sit", { head: { eyes: "open", look: 1 } }, "sit", function (e) {
@@ -581,8 +582,8 @@
 				c.rot = Math.sin(e * 2.2) * 4;
 				const by = s.y + Math.sin(e * 2.2 + 1) * 0.6 * S;
 				c.y = by;
-				front.x = back.x = c.x; front.y = by; back.y = by - 8 * S; front.rot = back.rot = c.rot * 0.7;
-				sail.x = c.x - dir * 6 * S; sail.y = by - 9 * S; sail.rot = c.rot + Math.sin(e * 3.1) * 2;
+				front.x = back.x = c.x; front.y = by; back.y = by - bdy; front.rot = back.rot = c.rot * 0.7;
+				sail.x = c.x - dir * 6 * S; sail.y = by - bdy - 1 * S; sail.rot = c.rot + Math.sin(e * 3.1) * 2;
 				sail.sx = 1 + Math.sin(e * 1.7) * 0.06; // the sail fills with wind
 				waves.x = c.x; waves.frame = Math.floor(e / 0.22) % 3; waves.y = s.y + 1 * S + Math.sin(e * 2.2) * 0.4 * S;
 				if (Math.floor(e / 3) % 3 === 1) this.setPose("sit", { head: { eyes: "open", look: 1, mouth: "meow" } }, "sit");

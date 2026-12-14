@@ -388,46 +388,51 @@
 	// sits in the box, of course.
 	// Every parcel comes from Meow Prime (Marc's wish): the label and the
 	// smile arrow are printed on the front.
+	// Marc wanted the cartons bigger, with the Meow Prime logo (shop.js).
+	const BOX_W = 40, BOX_H = 10;
+	const boxRow = function (edge, fill, l, r) { return ".".repeat(l) + edge + fill.repeat(BOX_W - l - r - 2) + edge + ".".repeat(r); };
 	const BOX_BACK = [
-		"cc............................cc",
-		".cc..........................cc.",
-		"..cCCCCCCCCCCCCCCCCCCCCCCCCCCc..",
-		"..CUUUUUUUUUUUUUUUUUUUUUUUUUUC..",
-		"..CUUUUUUUUUUUUUUUUUUUUUUUUUUC.."
+		"cc" + ".".repeat(BOX_W - 4) + "cc",
+		".cc" + ".".repeat(BOX_W - 6) + "cc.",
+		boxRow("c", "C", 2, 2),
+		boxRow("C", "U", 2, 2),
+		boxRow("C", "U", 2, 2)
 	];
-	const BOX_FRONT = [
-		"..cccccccccccccccccccccccccccc..",
-		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
-		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
-		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
-		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
-		"..CCCCCCCCCCCCCCCCCCCCCCCCCCCC..",
-		"..CCCaCCCCCCCCCCCCCCCCCCCCaaCC..",
-		"..CCCCaaaaaaaaaaaaaaaaaaaaaCCC..",
-		"..cccccccccccccccccccccccccccc.."
-	];
-	HE.boxArt = { back: BOX_BACK, front: BOX_FRONT };
-	// the front wall with the "Meow Prime" print (an element for self.prop:
-	// give it w: 32 * S, h: 9 * S)
+	const BOX_FRONT = [boxRow("c", "c", 2, 2)];
+	for (let i = 0; i < BOX_H - 2; i++) BOX_FRONT.push(boxRow("C", "C", 2, 2));
+	BOX_FRONT.push(boxRow("c", "c", 2, 2));
+	// back wall: drawn this far above the floor (it overlaps the front's top row)
+	HE.boxArt = { back: BOX_BACK, front: BOX_FRONT, w: BOX_W, h: BOX_H, backDy: BOX_H - 1 };
+	// the front wall with the Meow Prime logo printed on it (an element for
+	// self.prop: give it w: HE.boxArt.w * S, h: HE.boxArt.h * S)
 	HE.boxFront = function (self) {
 		const S = self.S;
 		const el = document.createElement("div");
 		el.style.position = "relative";
 		el.appendChild(HE.eventArt(BOX_FRONT, S));
-		const MP = HE.meowPrime;
-		if (MP) el.appendChild(MP.tag(S, { x: 2, y: 1.4, w: 28, size: 2.7, bg: false, color: "#1f3266", smile: false }));
+		HE.printLogo(el, S, 4.5, 1.2, BOX_W - 9, false);
 		return el;
+	};
+	// Prints the Meow Prime logo (shop.js) onto a carton element: at x, y
+	// (art px), w art px wide. Falls back to the plain lettering.
+	HE.printLogo = function (el, S, x, y, w, stacked) {
+		if (HE.meowPrimeLogo) {
+			const logo = HE.meowPrimeLogo(2, { print: true, stacked: stacked });
+			const cw = Math.round(w * S), ch = Math.round(cw * logo.height / logo.width);
+			logo.style.cssText = "position:absolute;left:" + Math.round(x * S) + "px;top:" + Math.round(y * S) + "px;width:" + cw + "px;height:" + ch + "px;image-rendering:auto;opacity:0.92";
+			el.appendChild(logo);
+		} else if (HE.meowPrime) el.appendChild(HE.meowPrime.tag(S, { x: x, y: y, w: w, size: 2.7, bg: false, color: "#1f3266", smile: false }));
 	};
 	// A cardboard box on the floor at x (front wall in front of her).
 	// Meow Prime delivers it (parachute, drone, van ... see delivery.js);
 	// box.onLand is called once it is set down. It wobbles when she jumps
 	// in or out (HE.anim20.wobble(self, box)).
 	HE.makeBox = function (self, x, keep) {
-		const S = self.S;
-		const front = self.prop(HE.boxFront(self), { w: 32 * S, h: 9 * S, x: x, y: self.floorY, fall: true, floorOnly: true, keep: keep });
-		const back = self.prop(BOX_BACK, { x: x, y: self.floorY - 8 * S, layer: "back", keep: keep });
+		const S = self.S, dy = HE.boxArt.backDy * S;
+		const front = self.prop(HE.boxFront(self), { w: BOX_W * S, h: BOX_H * S, x: x, y: self.floorY, fall: true, floorOnly: true, keep: keep });
+		const back = self.prop(BOX_BACK, { x: x, y: self.floorY - dy, layer: "back", keep: keep });
 		back.update = function (p) {
-			p.x = front.x; p.y = front.y - 8 * S;
+			p.x = front.x; p.y = front.y - dy;
 			p.sx = front.sx; p.sy = front.sy; p.rot = front.rot; p.k = front.k;
 			if (front.dead) this.killProp(p); else if (front.dying && !p.dying) this.killProp(p, front.dyT);
 		};
@@ -443,8 +448,8 @@
 			if (c.surf !== "floor") { if (!(yield* this.goTo("floor", c.x, 18 * S))) return; }
 			const r = this.surfRange(this.surfaces.floor);
 			let bx = c.x + (chance(0.5) ? 1 : -1) * rand(35, 70) * S;
-			if (bx < r[0] + 14 * S || bx > r[1] - 14 * S) bx = c.x - (bx - c.x);
-			bx = clamp(bx, r[0] + 14 * S, r[1] - 14 * S);
+			if (bx < r[0] + 18 * S || bx > r[1] - 18 * S) bx = c.x - (bx - c.x);
+			bx = clamp(bx, r[0] + 18 * S, r[1] - 18 * S);
 			const box = HE.makeBox(this, bx, 60);
 			let landed = false, toy = null;
 			const self = this;
@@ -452,7 +457,7 @@
 				landed = true;
 				// a toy bounces out of the box
 				toy = self.spawnToy("ball");
-				if (toy) { toy.x = box.x; toy.y = box.y - 8 * S; toy.vx = (chance(0.5) ? 1 : -1) * rand(120, 220) * S / 4; toy.vy = -rand(300, 420) * S / 4; toy.boring = 90; }
+				if (toy) { toy.x = box.x; toy.y = box.y - 11 * S; toy.vx = (chance(0.5) ? 1 : -1) * rand(120, 220) * S / 4; toy.vy = -rand(300, 420) * S / 4; toy.boring = 90; }
 			};
 			this.lookAt(box);
 			yield* this.hold(0.4, "stand", { head: { eyes: "wide" } }, "up");
@@ -464,7 +469,7 @@
 			if (toy) { this.lookAt(toy); yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "sit"); }
 			this.lookAt(box);
 			const side = c.x < box.x ? -1 : 1;
-			if (!(yield* this.goTo("floor", box.x + side * 18 * S, 16 * S))) return;
+			if (!(yield* this.goTo("floor", box.x + side * 22 * S, 16 * S))) return;
 			c.facing = -side;
 			yield* this.hold(0.8, "eat", { dip: 0, head: { eyes: "open" } }, "up");
 			yield* this.hold(0.5, "crouch", { wiggle: 1, head: { eyes: "wide" } }, "back", function (e) {
@@ -479,7 +484,7 @@
 			yield* this.hold(rand(5, 9), "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
 			yield* this.hold(rand(10, 18), "loaf", { head: { eyes: "half" } }, "sit");
 			yield* this.hold(rand(3, 6), "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
-			const out = clamp(box.x + (chance(0.5) ? 1 : -1) * 24 * S, r[0], r[1]);
+			const out = clamp(box.x + (chance(0.5) ? 1 : -1) * 28 * S, r[0], r[1]);
 			A.wobble(this, box, 0.1, 0.3);
 			yield* this.jumpArc("floor", out, { apex: 12 * S });
 			A.wobble(this, box, 0.12, 0.45);

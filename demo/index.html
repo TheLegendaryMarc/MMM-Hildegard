@@ -76,6 +76,7 @@
 	<script src="../hildegard/dance.js"></script>
 	<script src="../hildegard/fart.js"></script>
 	<script src="../hildegard/furniture.js"></script>
+	<script src="../hildegard/shop.js"></script>
 	<script>
 		const q = new URLSearchParams(location.search);
 		const cfg = {
@@ -128,6 +129,7 @@
 			document.getElementById("fusel").appendChild(o);
 		});
 		document.getElementById("fugo").onclick = () => engine.orderFurniture(document.getElementById("fusel").value);
+		if (q.get("shop") === "1") setTimeout(() => engine.openShop && engine.openShop(), 1200);
 		if (q.get("furn")) setTimeout(() => q.get("furn").split(",").forEach((k) => engine.orderFurniture(k)), 1500);
 		document.getElementById("hungry").onclick = () => { engine.hunger = 0.9; };
 		document.getElementById("rollgo").onclick = () => engine.interrupt(engine.bRoll(), "roll");

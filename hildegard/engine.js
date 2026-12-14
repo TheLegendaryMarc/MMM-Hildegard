@@ -354,6 +354,7 @@
 			if (toggle) toggle.setAttribute("aria-expanded", "false");
 			if (faces) setFace("open");
 		};
+		this.closeToyBox = close; // the Meow Prime shop (shop.js) folds the box away
 		const keepOpen = function () {
 			clearTimeout(self._boxT);
 			const ms = cfg.toyBoxAutoClose;
@@ -2759,7 +2760,8 @@
 	};
 
 	E.onDown = function (ev) {
-		if (ev.target && ev.target.closest && ev.target.closest(".hildegard-toybox")) return;
+		if (ev.target && ev.target.closest && ev.target.closest(".hildegard-toybox, .hildegard-shop")) return;
+		if (this.shopOpen) return; // this tap only closes the Meow Prime shop (shop.js)
 		if (ev.button != null && ev.button > 0) return;
 		this.press = { x: ev.clientX, y: ev.clientY, t: performance.now(), moved: 0, id: ev.pointerId };
 		// tap on a toy kicks it
