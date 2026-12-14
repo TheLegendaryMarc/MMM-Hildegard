@@ -27,6 +27,78 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
 - **Füttern** (standardmäßig aus, einschalten mit `feeding: true`): Unten auf dem Boden steht ihr Napf. Antippen, und ein Messbecher kippt Trockenfutter hinein. Hildegard hört das, kommt angelaufen (je hungriger, desto schneller, und auch aus dem Schlaf), steckt den Kopf in den Napf und frisst Happen für Happen, hebt zwischendurch kauend den Kopf und schaut sich um. Danach tritt sie zurück, leckt sich das Maul und putzt sich das Gesicht. Nach einer großen Mahlzeit gibt es oft ein Verdauungsnickerchen.
 - **Hunger**: Sie wird mit der Zeit hungrig, am schnellsten um ihre Essenszeiten (Standard 7 und 18 Uhr). Ist sie hungrig und der Napf leer, setzt sie sich daneben und miaut dich an. Ist sie satt, schnuppert sie nur kurz oder frisst ein paar Happen und lässt den Rest für später. Hunger und Napfinhalt bleiben über einen Neustart erhalten.
+- **Zufällige Ereignisse**: Alle 2 bis 4 Stunden ein kleiner Gag, 60 verschiedene, dazu Feiertage, Vollmond, Freitagnacht-Disco und ihr Geburtstag. Details unten.
+
+## Zufällige Ereignisse
+
+Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags, jedes Mal ein anderer. Manche gibt es nur zu bestimmten Zeiten oder an bestimmten Tagen. Die Spielzeugkiste hat dafür auch einen eigenen Knopf (das kleine Geschenk): Antippen startet sofort ein zufälliges Ereignis.
+
+| Nr. | Ereignis | Was passiert | Wann |
+| --- | --- | --- | --- |
+| 1 | Der Tischkanten-Test | Schiebt etwas Unsichtbares Pfote für Pfote über eine Modulkante, schaut hinterher, *klirr*, zufrieden. | braucht ein Modul oder den Kratzbaum |
+| 2 | 3-Uhr-Zoomies | Rast dreimal quer über den Bildschirm und setzt sich hin, als wäre nichts gewesen. | vor allem 2–4 Uhr |
+| 3 | Geisterjagd | Starrt lange auf eine leere Stelle, faucht, geht beleidigt weg. (Kurz war da was.) | |
+| 4 | Karton-Lieferung | Ein Paket fällt herein, ein Ball springt heraus, sie ignoriert ihn und setzt sich in den Karton. | |
+| 5 | Uhrzeit-Protest | Setzt sich genau vor die Uhrzeit und streckt die Zunge raus. | braucht das Uhr-Modul |
+| 6 | Mini-Sitzung | Mit Krawatte und Flipchart, der Vortrag besteht nur aus „Miau“. | |
+| 7 | Vogel-Fernsehen | Ein Pixelvogel fliegt vorbei, sie keckert und wackelt mit dem Po, springt aber nie. | |
+| 8 | Physik-Fehler | Wird beim Eindösen an einer Kante flüssig und tropft herunter, schläft so (ganz still) und ist nach dem Aufwachen wieder fest. | |
+| 9 | Diebstahl-Mission | Mit Sonnenbrille anschleichen, Socke schnappen, wegrennen. | |
+| 10 | Selbstüberschätzung | Plant den großen Sprung nach ganz oben, wackelt ewig mit dem Po, nimmt dann doch die Treppe. | |
+| 11 | Haarballen-Drama | Würgt lange, heraus kommt eine winzige Krone, die sie aufsetzt. | |
+| 12 | Mondanbetung | Schaut nachts feierlich zum Vollmond. | nur bei echtem Vollmond, abends |
+| 13 | Spiegel-Rivalin | Buckel und Fauchen vor dem Spiegel, dann verlegenes Putzen. | |
+| 14 | Staubsauger-Panik | Ein Saugroboter rollt herein, sie flüchtet auf den höchsten Platz. | |
+| 15 | Kalender-Kritik | Legt sich genau auf den nächsten Termin. | braucht das Kalender-Modul |
+| 16 | Wetter-Beschwerde | Schaut das Wetter-Modul mit angelegten Ohren böse an. | nur wenn Regen gemeldet wird |
+| 17 | Yoga-Kurs | Die Streckpose wird immer länger, bis sie zurückschnappt. | |
+| 18 | Brotlaib-Modus | Wird ein perfektes Rechteck. | |
+| 19 | Der Blick ins Nichts | Bleibt mitten im Schritt stehen und starrt zehn Sekunden ins Leere. | |
+| 20 | Fliegenjagd | Schnappt immer daneben, beim Gähnen fliegt die Fliege von selbst hinein. | |
+| 21 | Kopfstoß-Attacke | Reibt den Kopf an einer Modulkante, bis das Modul ein Stück verrutscht (es gleitet später zurück). | braucht ein Modul |
+| 22 | Geheimes Treffen | Eine rote Katze schaut vom Rand herein, beide starren sich an. | |
+| 23 | Fernbedienung | Tritt auf ein Modul, es blinkt. Sie war's nicht. | braucht ein Modul |
+| 24 | Schwanz-Feind | Jagt den eigenen Schwanz im Kreis und fällt um. | |
+| 25 | Pizza-Lieferung | Ein winziger Bote bringt einen Fisch und verbeugt sich. | |
+| 26 | Kochshow | Mit Kochmütze am Topf, heraus springt eine Maus. | |
+| 27 | Bürojob | Tippt wild auf einem Mini-Laptop, Kaffee daneben. | |
+| 28 | Katzengedicht | „Miau. Miau. Miau.“ und eine Verbeugung. | |
+| 29 | Teleport-Glitch | Flackert beim Laufen und hat plötzlich falsche Farben, schüttelt sich, wieder normal. | |
+| 30 | Disco-Nacht | Discokugel, bunte Lichter, sie wippt mit dem Kopf. | freitags um Mitternacht |
+| 31 | Gravitations-Test | Schubst einen Ball über eine Modulkante und schaut ihm nach. | braucht ein Modul oder den Kratzbaum |
+| 32 | Fensterplatz | Ein Sonnenstrahl wandert, sie legt sich immer genau hinein. | tagsüber |
+| 33 | Pfoten-Massage | Milchtritt mit sichtbarem Schnurren. | |
+| 34 | Rache-Blick | Starrt nach dem Spielen noch lange dorthin, wo die Spielangel war. | nach der Spielangel |
+| 35 | Geburtstagsparty | Partyhut (den ganzen Tag), Kuchen mit Kerze, Konfetti. | an `birthday` |
+| 36 | Weihnachts-Chaos | Im Dezember steht ein kleiner Weihnachtsbaum mit blinkenden Lichtern. Sie klettert hinein und wirft eine Kugel runter. | 1.–26. Dezember |
+| 37 | Ostereier-Suche | Versteckt bunte Eier auf den Modulen und in den Ecken. | Karfreitag bis Ostermontag |
+| 38 | Gespenster-Halloween | Mit Bettlaken und Augenlöchern, „Buuuh!“, schwebt kurz. | 31. Oktober |
+| 39 | Schreck-Sprung | Hinter ihr liegt plötzlich eine Gurke: senkrechter Sprung. | |
+| 40 | Feierabend | Zieht eine Decke über sich, das Licht dimmt kurz, sie schläft darunter. | abends |
+| 41 | Astronautin | Mit Raumhelm schwebt sie schwerelos über ein Modul. | |
+| 42 | Börsencrash | Das Kursdiagramm stürzt ab, sie fällt dramatisch auf den Rücken. | |
+| 43 | Detektivin | Mit Hut und Lupe folgt sie Pfotenabdrücken, die zu ihr selbst führen. | |
+| 44 | Bodybuilding | Stemmt eine Mini-Hantel mit einer Maus an jedem Ende. | |
+| 45 | Zauberei | Zauberstab: der Ball verschwindet und taucht unter ihr wieder auf. | |
+| 46 | Gitarrensolo | Luftgitarre mit Kopfnicken. | |
+| 47 | Leseratte | Liest „Fisch“, Band 1, und schläft darüber ein. | |
+| 48 | Pirat | Mit Augenklappe segelt sie im Karton über das untere Modul. | |
+| 49 | Katzenstreik | Marschiert mit einem „Mehr Leckerli!“-Schild hin und her. | |
+| 50 | Ninja | Rauchwolke, die Wolke saust zu einem anderen Modul, dort taucht sie wieder auf. | |
+| 51 | Blumenduft | Eine Blume wächst, sie schnuppert, niest, die Blume ist weg. | |
+| 52 | Seifenblasen | Jede Blase platzt an ihrer Nase. | |
+| 53 | Wäsche-Falle | Eine Socke fällt ihr auf den Kopf, sie läuft blind rückwärts. | |
+| 54 | Selfie | Mini-Handy, Blitz, verwirrtes Blinzeln. | |
+| 55 | Schneemann | Baut im Schnee einen Mini-Schneemann und setzt ihm einen Ball auf den Kopf. | Dezember bis Februar |
+| 56 | Picknick | Decke ausbreiten, gesittet ein Fischbrötchen essen. | |
+| 57 | Wackelpudding | Sie stupst ihn an, beide wackeln im Takt. | |
+| 58 | Regenschirm | Sitzt mit Mini-Schirm im Regen. | nur wenn Regen gemeldet wird |
+| 59 | Eis-Kopfschmerz | Leckt am Eis, kneift die Augen zu, schüttelt den Kopf. | |
+| 60 | Geist der Vergangenheit | Eine durchsichtige Baby-Hildegard rennt vorbei. | |
+
+Hildegard bleibt dabei immer im Bild und taucht nie mitten im Bildschirm auf (beim Ninja-Trick fliegt sie sichtbar in der Rauchwolke). Im Schlaf bewegt sie sich auch bei den Ereignissen nicht. Wird sie gestört (Spielangel, Streicheln, Futter), bricht das Ereignis ab und räumt alles weg.
+
+Regen erkennt sie am Wetter-Modul (Notification `CURRENTWEATHER_TYPE` oder die Wetter-Icons auf dem Bildschirm).
 
 ## Installation
 
@@ -87,6 +159,14 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `mealTimes` | `[7, 18]` | Essenszeiten (Stunden). Um diese Zeiten wird sie schneller hungrig und wartet am Napf. |
 | `hungerHours` | `8` | Ungefähr so viele Stunden nach dem Fressen ist sie wieder richtig hungrig. |
 | `rememberHunger` | `true` | Hunger und Napfinhalt im Browser speichern. |
+| `events` | `true` | Zufällige Ereignisse (siehe oben). `false` schaltet sie ab. |
+| `eventInterval` | `[120, 240]` | Minuten zwischen zwei zufälligen Ereignissen (min, max). Nachts vergeht die Zeit dafür halb so schnell. |
+| `eventButton` | `true` | Geschenk-Knopf in der Spielzeugkiste für ein zufälliges Ereignis. |
+| `eventList` | `null` | Nur diese Ereignisse, als Nummer oder Name, z. B. `[2, 9, "disco"]`. `null` = alle. |
+| `eventsOff` | `[]` | Diese Ereignisse nie, z. B. `[21, 23]` (die Module verschieben/blinken lassen). |
+| `seasonal` | `true` | Feiertags-Ereignisse und der Weihnachtsbaum im Dezember. |
+| `birthday` | `null` | Hildegards Geburtstag als `"MM-TT"`, z. B. `"04-17"`: Partyhut den ganzen Tag, Kuchen und Konfetti. |
+| `debugDate` | `null` | Datum vortäuschen (`"2026-10-31"`), zum Testen. |
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |
 | `debugHour` | `null` | Uhrzeit vortäuschen (0–24), zum Testen. |
 | `timeScale` | `1` | Zeitraffer für Schlaf- und Sitzdauern, zum Testen. |
@@ -140,12 +220,15 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 | `HILDEGARD_SLEEP` | – | Sie legt sich sofort schlafen |
 | `HILDEGARD_WAKE` | – | Aufwecken |
 | `HILDEGARD_FEED` | – | Napf füllen |
+| `HILDEGARD_EVENT` | Nummer oder Name, z. B. `30` oder `"disco"`, leer = zufällig | Ein Ereignis sofort starten |
 | `USER_PRESENCE` | `true` | Wird jemand erkannt, wacht sie manchmal auf |
 
 ## Demo ohne MagicMirror
 
 `demo/index.html` im Browser öffnen. Dort gibt es Fake-Module, einen Uhrzeit-Regler und einen Zeitraffer.
 URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree=center` oder `tree=0` für ohne Kratzbaum; dazu `treex=40%25`, `treeh=0.6`, `levels=4`, `pompom=0`).
+
+Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder den Weihnachtsbaum), `rain=1` (Regen vortäuschen), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
 
 ## Raspberry Pi 4
 

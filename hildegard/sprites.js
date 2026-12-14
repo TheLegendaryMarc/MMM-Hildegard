@@ -132,6 +132,10 @@
 			eye(L, "KKK", "lll"); eye(R, "KKK", "lll");
 		} else if (eyes === "happy") { // ^ ^
 			eye(L, "Kl.".replace(".", "K"), "lKl"); eye(R, "KlK", "lKl");
+		} else if (eyes === "dizzy") { // x x
+			eye(L, "lKl", "KlK"); eye(R, "lKl", "KlK");
+		} else if (eyes === "squint") { // > <
+			eye(L, "lKK", "Kll"); eye(R, "KKl", "llK");
 		}
 
 		const mouth = o.mouth || "closed";
@@ -235,6 +239,8 @@
 				for (let i = 0; i < w; i++) { set(r, c0 + i, "K"); set(r + 1, c0 + i, "l"); }
 			} else if (eyes === "happy") { // ^
 				for (let i = 0; i < w; i++) { set(r, c0 + i, i === mid - c0 ? "l" : "K"); set(r + 1, c0 + i, i === mid - c0 ? "K" : "l"); }
+			} else if (eyes === "dizzy" || eyes === "squint") { // x / >
+				for (let i = 0; i < w; i++) { set(r, c0 + i, i === mid - c0 ? "K" : "l"); set(r + 1, c0 + i, i === mid - c0 ? "l" : (eyes === "dizzy" ? "l" : "K")); }
 			}
 		});
 
@@ -310,6 +316,8 @@
 		// where the mouth is, so she can carry things in it (moves as she turns)
 		const mx = [6, 8, 10.5][Math.min(2, Math.abs(o.turn | 0))];
 		g.mouth = [x + ((o.turn | 0) < 0 ? 12 - mx : mx), y + (Math.abs(o.turn | 0) === 2 ? 8.5 : 9.5)];
+		// where the head is and which way it looks, for hats and glasses (events.js)
+		g.head = [x, y, o.turn | 0];
 	}
 
 	// Side body, 20 x 8, drawn after the photo of Hildegard lying down: a
@@ -462,9 +470,9 @@
 		const down = legs.filter(function (l) { return l.down; }).length;
 		const head = o.head || (name === "run" ? { eyes: "wide" } : undefined);
 		if (name === "walk") {
-			return { legs: legs, head: head, headDy: o.headDy };
+			return { legs: legs, head: head, headDy: o.headDy, low: o.low };
 		}
-		if (name === "trot") return { legs: legs, head: head, bob: down < 2 ? -1 : 0, headDy: o.headDy };
+		if (name === "trot") return { legs: legs, head: head, bob: down < 2 ? -1 : 0, headDy: o.headDy, low: o.low };
 		// gallop: hinds forward + fronts back = gathered (arched); stretched out otherwise
 		const gather = (legs[0].dx + legs[1].dx - legs[2].dx - legs[3].dx) / 4;
 		return { legs: legs, head: head, bob: down === 0 ? -1 : 0, arch: gather > 1.5 ? 1 : 0, headDx: 1, headDy: (gather < -1.5 ? 1 : 0) + (o.headDy || 0) };
@@ -845,9 +853,82 @@
 		return { base: [6, by + 1] };
 	}
 
+	// Sitting up on her haunches like a meerkat, seen from the front, both
+	// front paws off the ground. paws: "hold" (in front of the chest, holding
+	// something), "up" (both raised high, e.g. lifting a dumbbell or cheering),
+	// "left" / "right" (one paw raised to the side, pointing or waving),
+	// "strum" (one paw at the chest, one low: air guitar), frame wiggles them.
+	function sitUp(g, o) {
+		o = o || {};
+		const f = o.frame || 0;
+		g.ellipse(11.5, 19.8, 3.4, 3.8, function (x, y) { return y < 17 && x < 11 ? "k" : "K"; });
+		g.ellipse(19.5, 19.8, 3.4, 3.8, function (x, y) { return y < 17 && x > 20 ? "k" : "K"; });
+		g.ellipse(15.5, 14.2, 4.8, 8.4, function (x, y) {
+			const half = y < 10 ? 2.4 : 3.1;
+			if (Math.abs(x - 15.5) <= half) return "W";
+			return Math.abs(x - 15.5) <= half + 1 && y > 12 ? "w" : "K";
+		});
+		// hind paws stick out in front
+		g.stamp(["WWW"], 9, 23);
+		g.stamp(["WWW"], 20, 23);
+		const p = o.paws || "hold";
+		const arm = function (x0, y0, x1, y1, c) { limb(g, x0, y0, x1, y1, c, 0); g.set(x1, y1, "W"); g.set(x1 + 1, y1, "W"); };
+		head(g, 10, -1 + (o.headDy || 0), Object.assign({ look: 2 }, o.head || {}));
+		if (p === "up") {
+			arm(12, 11, 7 - f, 3 + f, "W"); arm(19, 11, 23 + f, 3 + f, "W");
+		} else if (p === "left") {
+			arm(12, 11, 6, 7 - f, "W"); arm(18, 12, 17, 15, "W");
+		} else if (p === "right") {
+			arm(19, 11, 25, 7 - f, "W"); arm(13, 12, 14, 15, "W");
+		} else if (p === "strum") {
+			arm(12, 11, 11, 15, "W"); arm(19, 12, 17, 17 + f, "W");
+		} else { // hold
+			arm(12, 11, 13, 14 - f, "W"); arm(19, 11, 18, 14 - f, "W");
+		}
+		return { base: [21, 22], tail: { angle: -0.1, curl: -0.09, len: 8 } };
+	}
+
+	// "Brotlaib-Modus": the perfect loaf, a rectangle with a head on top.
+	function brick(g, o) {
+		o = o || {};
+		for (let y = 13; y <= 23; y++) {
+			for (let x = 3; x <= 22; x++) {
+				let c = "K";
+				if (y === 14 && x > 4 && x < 20) c = "k";
+				if (x >= 19 && y >= 15) c = "W"; // white chest in front
+				if (y === 23 && x >= 15) c = "W"; // tucked white paws
+				g.set(x, y, c);
+			}
+		}
+		head(g, 11, 3 + (o.headDy || 0), o.head);
+		return { base: [5, 20], tail: { angle: 0, curl: 0, len: 2, fixed: true } };
+	}
+
+	// Lying on her back, white belly up, paws in the air (dramatic!).
+	function onBack(g, o) {
+		o = o || {};
+		const f = o.frame || 0;
+		for (let c = 0; c < 20; c++) {
+			for (let r = 0; r < BODY.length; r++) {
+				const ch = BODY[BODY.length - 1 - r][c];
+				if (ch !== ".") g.set(4 + c, 14 + r, ch === "K" ? "K" : "W");
+			}
+		}
+		// paws up, a little crooked
+		g.leg(7, 9 + f, 14, 0, "W", false);
+		g.leg(10, 10, 14, 0, "w", false);
+		g.leg(18, 9, 14, 0, "w", false);
+		g.leg(21, 8 + f, 14, 1, "W", false);
+		head(g, 21, 12, o.head || { turn: 2, eyes: "closed", mouth: "tongue" });
+		return { base: [4, 20], tail: { angle: Math.PI, curl: 0.04, len: 10, fixed: true } };
+	}
+
 	function lerp(a, b, t) { return a + (b - a) * t; }
 
 	const POSES = {
+		sitUp: sitUp,
+		brick: brick,
+		onBack: onBack,
 		walk: function (g, o) { return standLike(g, gaitPose("walk", o.phase || 0, o)); },
 		trot: function (g, o) { return standLike(g, gaitPose("trot", o.phase || 0, o)); },
 		run: function (g, o) { return standLike(g, gaitPose("run", o.phase || 0, o)); },
@@ -916,6 +997,17 @@
 		"sitFront>sitFront.lick": [["sitFront", { paw: "lift" }, 0.08]],
 		"sitFront.lick>sitFront": [["sitFront", { paw: "lift" }, 0.08]],
 		"land>sit": [SIT_DOWN],
+		"sitFront>sitUp": [["sitFront", { headDy: -1 }, 0.09]],
+		"sitUp>sitFront": [["sitFront", { headDy: -1 }, 0.09]],
+		"stand>sitUp": [SQUAT, SIT_DOWN, SIT_TURN, ["sitFront", { headDy: -1 }, 0.08]],
+		"sitUp>stand": [["sitFront", { headDy: -1 }, 0.08], SIT_TURN, SIT_DOWN, SQUAT],
+		"sit>sitUp": [SIT_TURN, ["sitFront", { headDy: -1 }, 0.08]],
+		"loaf>brick": [["loaf", { headDy: -1 }, 0.12], ["loaf", { headDy: -2 }, 0.12]],
+		"brick>loaf": [["loaf", { headDy: -2 }, 0.12], ["loaf", { headDy: -1 }, 0.12]],
+		"stand>onBack": [LOW2, LOW4, ["sprawl", { head: { eyes: "half" } }, 0.12]],
+		"onBack>stand": [["sprawl", { head: { eyes: "half" } }, 0.12], LOW4, LOW2],
+		"loaf>onBack": [["sprawl", { head: { eyes: "half" } }, 0.12]],
+		"onBack>loaf": [["sprawl", { head: { eyes: "half" } }, 0.12]],
 		"land>sitFront": [SIT_DOWN, SIT_TURN]
 	};
 
@@ -991,6 +1083,7 @@
 		if (t && t.onTop) drawTail(g, t);
 		g.outline();
 		g.mouth = scratch.mouth || null;
+		g.head = scratch.head || null;
 		return g;
 	};
 	// Cache key for a pose + head options + tail shape (tail quantized so
@@ -1003,7 +1096,7 @@
 	Painter.prototype.get = function (pose, opts, tail, makeCanvas) {
 		const key = this.key(pose, opts, tail);
 		const canvas = this.frame(key, pose, opts, tail, makeCanvas);
-		return { key: key, canvas: canvas, mouth: canvas.mouth || null };
+		return { key: key, canvas: canvas, mouth: canvas.mouth || null, head: canvas.head || null };
 	};
 	// Returns an ImageData-backed canvas (1 px per art pixel). Cached by key.
 	Painter.prototype.frame = function (key, pose, opts, tail, makeCanvas) {
@@ -1022,6 +1115,7 @@
 		ctx.putImageData(img, 0, 0);
 		c.px = img.data;
 		c.mouth = g.mouth;
+		c.head = g.head;
 		if (this.cache.size > 900) this.cache.delete(this.cache.keys().next().value);
 		this.cache.set(key, c);
 		return c;

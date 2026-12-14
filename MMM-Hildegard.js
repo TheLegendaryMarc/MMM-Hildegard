@@ -41,11 +41,21 @@ Module.register("MMM-Hildegard", {
 		mealTimes: [7, 18],
 		hungerHours: 8,
 		rememberHunger: true,
+		events: true,
+		eventInterval: [120, 240],
+		eventButton: true,
+		eventList: null,
+		eventsOff: [],
+		seasonal: true,
+		birthday: null,
+		debugDate: null,
 		debug: false
 	},
 
 	getScripts: function () {
-		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js")];
+		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js"),
+			this.file("hildegard/events.js"), this.file("hildegard/events-1.js"), this.file("hildegard/events-2.js"),
+			this.file("hildegard/events-3.js"), this.file("hildegard/events-4.js")];
 	},
 
 	getStyles: function () {

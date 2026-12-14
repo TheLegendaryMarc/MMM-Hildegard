@@ -150,7 +150,18 @@
 		zzz: ["ZZZZ", "..Z.", ".Z..", "ZZZZ"],
 		bang: ["YY", "YY", "YY", "YY", "..", "YY"],
 		what: [".ZZZ.", "Z...Z", "...Z.", "..Z..", ".....", "..Z.."],
-		note: ["..ZZZ", "..Z.Z", "..Z.Z", "ZZZ.Z", "ZZZ..", "....."]
+		note: ["..ZZZ", "..Z.Z", "..Z.Z", "ZZZ.Z", "ZZZ..", "....."],
+		// toy box button for a random event: a little gift box
+		surprise: [
+			"..Y..Y..",
+			"...YY...",
+			"BBBYYBBB",
+			"BbbYYbbB",
+			"BBBYYBBB",
+			".BbYYbB.",
+			".BbYYbB.",
+			".BBYYBB."
+		]
 	};
 
 	// ============================================================= Engine
@@ -211,6 +222,7 @@
 	};
 
 	E.notify = function (name, payload) {
+		if (this.eventNotify) this.eventNotify(name, payload);
 		switch (name) {
 			case "HILDEGARD_TOY": this.spawnToy((payload && payload.type) || payload || "ball"); break;
 			case "HILDEGARD_SLEEP": this.forceSleep = true; this.interrupt(this.bSleep(true), "sleep"); break;
@@ -276,6 +288,7 @@
 		if (cfg.toyBox) this.buildToyBox();
 		document.body.appendChild(root);
 		if (this.buildBowl) this.buildBowl();
+		if (this.buildEvents) this.buildEvents();
 	};
 
 	// Hildegard's face for the toy box button, 12 x 11, outlined so the
@@ -381,6 +394,8 @@
 		const tray = document.createElement("div");
 		tray.className = "hildegard-toy-tray";
 		const toys = [["ball", ART.ball], ["mouse", ART.mouse0], ["laser", null], ["butterfly", ART.fly0], ["treat", ART.fish]];
+		// a surprise button: starts one of her random events (events.js)
+		if (this.startEvent && cfg.eventButton !== false) toys.push(["event", ART.surprise]);
 		toys.forEach(function (d, i) {
 			const b = document.createElement("button");
 			b.className = "hildegard-toy-btn hildegard-toy-item";
@@ -397,7 +412,8 @@
 				if (collapsible && !box.classList.contains("open")) return;
 				box.classList.add("awake");
 				keepOpen();
-				self.spawnToy(d[0], true);
+				if (d[0] === "event") self.startEvent(null, true);
+				else self.spawnToy(d[0], true);
 			});
 			tray.appendChild(b);
 		});
@@ -616,6 +632,7 @@
 				surfaces[id] = { id: id, el: r.id, x1: iv[0], x2: iv[1], y: r.top, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
 			});
 		});
+		if (this.extraSurfaces) this.extraSurfaces(surfaces);
 		if (this.tree) {
 			const S2 = this.S;
 			this.tree.plats.forEach(function (p) {
@@ -881,6 +898,7 @@
 		this.updateRandomToys(ldt);
 		this.updateEmotes(dt);
 		if (this.updateFeeding) this.updateFeeding(dt);
+		if (this.updateEvents) this.updateEvents(dt, ldt);
 
 		// interrupts happen only with four paws on the ground
 		if (this.pending && this.cat.mode === "ground") {
@@ -892,6 +910,8 @@
 			this.cat.sx = this.cat.sy = 1;
 			this.cat.rot = 0;
 			this.catEl.style.visibility = "";
+			this.holdScale = false;
+			this.walkOpts = null;
 			// still walking in from outside: first all the way onto the screen
 			if (this.offscreenOK) this.brain = this.thenWalkIn(this.brain);
 		}
@@ -911,8 +931,10 @@
 		this.updateBody(dt);
 		// relax squash and tilt
 		const c = this.cat;
-		c.sx = lerp(c.sx, 1, Math.min(1, dt * 10));
-		c.sy = lerp(c.sy, 1, Math.min(1, dt * 10));
+		if (!this.holdScale) {
+			c.sx = lerp(c.sx, 1, Math.min(1, dt * 10));
+			c.sy = lerp(c.sy, 1, Math.min(1, dt * 10));
+		}
 		if (c.mode !== "air") c.tilt = lerp(c.tilt, 0, Math.min(1, dt * 12));
 		if (this.debugInfo) this.debugInfo.textContent = (this.hour || 0).toFixed(1) + "h  activity " + this.activity().toFixed(2) + (this.bowl ? "  hunger " + this.hunger.toFixed(2) + "  bowl " + this.food.toFixed(2) : "") + "  " + (this.doing || "");
 	};
@@ -972,9 +994,9 @@
 	// natural view.
 
 	// side-view bodies look where they go; front-facing ones look at you
-	const HEAD_DEFAULT = { turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 1, stretchBack: 2, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
+	const HEAD_DEFAULT = { sitUp: 0, brick: 0, onBack: 2, turnStand: 0, walk: 2, trot: 2, run: 2, jump: 2, climb: 2, crouch: 2, land: 2, eat: 2, stand: 2, squat: 2, sit: 2, sitFront: 0, loaf: 0, curl: 0, stretch: 1, stretchBack: 2, scratch: 2, earScratch: 0, sprawl: 0, arch: 1 };
 	// how far she will turn her head while watching something, per pose
-	const HEAD_FREE = { stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
+	const HEAD_FREE = { sitUp: 1, stand: 1, squat: 1, sit: 1, sitFront: 1, loaf: 1, land: 1 };
 
 	E.gazeTarget = function () {
 		if (this.sleeping) return null;
@@ -1175,6 +1197,7 @@
 		const tail = pose.opts.noTail ? false : this.tail;
 		const f = this.painter.get(pose.name, opts, tail, makeCanvas);
 		if (f.mouth) this.mouthLocal = f.mouth;
+		this.headLocal = f.head;
 
 		// start a dissolve when the pose itself changes
 		if (smooth && this.shownFam && fam !== this.shownFam && this.shownPx) {
@@ -1229,6 +1252,7 @@
 		this.catEl.style.transform = "translate3d(" + px0 + "px," + py0 + "px,0) rotate(" + rot.toFixed(1) + "deg) scale(" + (fx * c.sx).toFixed(3) + "," + c.sy.toFixed(3) + ")";
 		if (this.nameEl) this.nameEl.style.transform = "translate3d(" + Math.round(c.x + ex) + "px," + Math.round(c.y + ey + 2 * S) + "px,0) translateX(-50%)";
 		this.placeCarried();
+		if (this.renderEvents) this.renderEvents();
 		this.renderToys();
 		this.renderTree();
 		this.renderRod();
@@ -1353,7 +1377,7 @@
 			c.x += c.facing * step;
 			c.y = s.y;
 			c.dist = ((c.dist || 0) + step / S) % 840;
-			this.setPose(gait, { head: { eyes: run ? "wide" : "open" } }, run ? "back" : "up");
+			this.setPose(gait, Object.assign({ head: { eyes: run ? "wide" : "open" } }, this.walkOpts), run ? "back" : "up");
 			if ((stuck += dt) > 30) return false;
 		}
 		c.v = 0;
@@ -2918,5 +2942,11 @@
 	};
 
 	HildegardEngine.DEFAULTS = DEFAULTS;
+	// shared with events.js
+	HildegardEngine.ART = ART;
+	HildegardEngine.TOY_PAL = TOY_PAL;
+	HildegardEngine.TAIL = TAIL;
+	HildegardEngine.pixelArt = pixelArt;
+	HildegardEngine.weighted = weighted;
 	root.HildegardEngine = HildegardEngine;
 })(window);
