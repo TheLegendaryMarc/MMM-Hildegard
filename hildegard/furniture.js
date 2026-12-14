@@ -357,6 +357,9 @@
 		}, function () { p.sx = p.sy = 1; });
 	};
 
+	// Big things come by van, hamster, catapult, parachute, drone or UFO.
+	const FURN_STYLES = ["van", "hamster", "catapult", "chute", "drone", "ufo"];
+
 	// Meow Prime brings it. With the shared delivery helper (delivery.js) it
 	// comes in a Meow Prime way; without it, it simply springs up softly.
 	E.deliverFurniture = function (kind) {
@@ -385,8 +388,8 @@
 		f.ready = ready;
 		if (this.deliverNow) {
 			let h = null;
-			try { h = this.deliverNow(f.props, { big: true, kind: "furniture", item: kind, w: d.w, h: d.h, x: x, y: this.floorY, ground: true, onDone: ready }); } catch (e) { h = null; }
-			if (h) { f.waitT = 0; this.furnWatch(f); return true; }
+			try { h = this.deliverNow(f.props, { styles: FURN_STYLES, noLook: true, onDone: ready }); } catch (e) { h = null; }
+			if (h) { f.waitT = 0; f.dlv = h; this.furnWatch(f); return true; }
 		}
 		// fallback: a soft spring up out of the floor
 		f.props.forEach(function (p) { p.k = 0; p.fadeIn = 0.35; });
@@ -429,7 +432,11 @@
 		yield* this.hold(0.5, "stand", { head: { eyes: "wide", ears: "up" } }, "up");
 		let e = 0;
 		while (f.state === "coming" && e < 40) {
-			c.facing = f.x > c.x ? 1 : -1;
+			// eyes on the Meow Prime courier while it brings the thing
+			const car = f.dlv && f.dlv.carriers && f.dlv.carriers.find(function (q) { return !q.dead; });
+			const tx = car ? car.x : f.x;
+			if (car && this.huntTarget !== car) this.lookAt(car);
+			if (Math.abs(tx - c.x) > 6 * S) c.facing = tx > c.x ? 1 : -1;
 			this.setPose("sit", { head: { eyes: "wide", ears: e % 3 > 2.6 ? "twitchR" : "up" } }, "up");
 			e += yield;
 		}
