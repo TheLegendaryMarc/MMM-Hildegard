@@ -386,7 +386,7 @@
 		if (this.deliverNow) {
 			let h = null;
 			try { h = this.deliverNow(f.props, { big: true, kind: "furniture", item: kind, w: d.w, h: d.h, x: x, y: this.floorY, ground: true, onDone: ready }); } catch (e) { h = null; }
-			if (h) { f.waitT = 0; return true; }
+			if (h) { f.waitT = 0; this.furnWatch(f); return true; }
 		}
 		// fallback: a soft spring up out of the floor
 		f.props.forEach(function (p) { p.k = 0; p.fadeIn = 0.35; });
@@ -411,11 +411,37 @@
 		if (this.evSurf[f.id]) this.evSurf[f.id].stay = true;
 	};
 
+	// Is she free to come and look? (not asleep, not busy with you)
+	E.furnFree = function () {
+		if (this.sleeping || this.offscreenOK || this.rod || this.ev || this.carried) return false;
+		if (/^(petted|rod|eat bowl|beg)/.test(this.doing || "")) return false;
+		return !this.furnUser;
+	};
+	// A delivery is on its way: she sits up and watches it come.
+	E.furnWatch = function (f) {
+		if (!this.furnFree()) return;
+		this.furnWatching = f;
+		this.interrupt(this.bFurnWatch(f), "play furn watch");
+	};
+	E.bFurnWatch = function* (f) {
+		const S = this.S, c = this.cat;
+		this.lookAt({ x: f.x, y: f.y - 10 * S, dead: false, kind: "look" });
+		yield* this.hold(0.5, "stand", { head: { eyes: "wide", ears: "up" } }, "up");
+		let e = 0;
+		while (f.state === "coming" && e < 40) {
+			c.facing = f.x > c.x ? 1 : -1;
+			this.setPose("sit", { head: { eyes: "wide", ears: e % 3 > 2.6 ? "twitchR" : "up" } }, "up");
+			e += yield;
+		}
+		this.furnWatching = null;
+		if (f.state !== "ready") return;
+		yield* this.bFurnNew(f);
+	};
+
 	// It is here: if she is awake and free, she comes to look right away.
 	E.furnArrived = function (f) {
-		if (this.sleeping || this.offscreenOK || this.rod || this.ev) return;
-		if (/^(petted|rod|eat bowl)/.test(this.doing || "")) return;
-		if (this.furnUser) return;
+		if (this.furnWatching === f && this.doing === "play furn watch") return; // she is already on it
+		if (!this.furnFree()) return;
 		this.interrupt(this.bFurnNew(f), "play furn new");
 	};
 
