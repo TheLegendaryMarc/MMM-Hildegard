@@ -50,6 +50,10 @@ Module.register("MMM-Hildegard", {
 		xmasTree: ["12-14", "01-06"],
 		birthday: null,
 		debugDate: null,
+		furniture: true,
+		furnitureItems: ["bed", "bowl", "fountain", "post", "tunnel", "grass"],
+		furnitureMinutes: 5,
+		furnitureMax: 3,
 		debug: false
 	},
 
@@ -57,7 +61,8 @@ Module.register("MMM-Hildegard", {
 		return [this.file("hildegard/sprites.js"), this.file("hildegard/engine.js"), this.file("hildegard/feeding.js"), this.file("hildegard/roll.js"),
 			this.file("hildegard/events.js"), this.file("hildegard/events-1.js"), this.file("hildegard/events-2.js"),
 			this.file("hildegard/events-3.js"), this.file("hildegard/events-4.js"), this.file("hildegard/events-5.js"),
-			this.file("hildegard/events-6.js"), this.file("hildegard/weather.js"), this.file("hildegard/dance.js")];
+			this.file("hildegard/events-6.js"), this.file("hildegard/weather.js"), this.file("hildegard/dance.js"),
+			this.file("hildegard/furniture.js")];
 	},
 
 	getStyles: function () {

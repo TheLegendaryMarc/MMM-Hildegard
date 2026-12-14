@@ -55,6 +55,8 @@
 		<button id="evgo">Ereignis starten</button>
 		<label>Wetter <select id="wxsel"><option value="">keins</option><option value="sun">Sonne</option><option value="clouds">bewölkt</option><option value="rain">Regen</option><option value="thunder">Gewitter</option><option value="snow">Schnee</option><option value="fog">Nebel</option><option value="wind">Sturm</option><option value="cold">eisig kalt</option><option value="hot">Hitze</option></select></label>
 		<button id="sungo">Sonnenbad</button>
+		<label>Möbel <select id="fusel"></select></label>
+		<button id="fugo">Meow Prime liefern</button>
 		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln<br>Tippen auf den Napf = füttern</div>
 	</div>
 
@@ -71,6 +73,7 @@
 	<script src="../hildegard/events-6.js"></script>
 	<script src="../hildegard/weather.js"></script>
 	<script src="../hildegard/dance.js"></script>
+	<script src="../hildegard/furniture.js"></script>
 	<script>
 		const q = new URLSearchParams(location.search);
 		const cfg = {
@@ -85,6 +88,7 @@
 			debugRain: q.get("rain") === "1",
 			birthday: q.get("birthday") || null,
 			events: q.get("events") !== "0",
+			furnitureMinutes: q.has("furnmin") ? Number(q.get("furnmin")) : 5,
 			catTree: q.get("tree") === "0" ? false : {
 				position: q.get("tree") || "left",
 				x: q.get("treex") || null,
@@ -116,6 +120,13 @@
 			document.getElementById("evsel").appendChild(o);
 		});
 		document.getElementById("evgo").onclick = () => engine.startEvent(document.getElementById("evsel").value || null, true);
+		Object.keys(HildegardEngine.FURNITURE || {}).forEach((k) => {
+			const o = document.createElement("option");
+			o.value = k; o.textContent = HildegardEngine.FURNITURE[k].title;
+			document.getElementById("fusel").appendChild(o);
+		});
+		document.getElementById("fugo").onclick = () => engine.orderFurniture(document.getElementById("fusel").value);
+		if (q.get("furn")) setTimeout(() => q.get("furn").split(",").forEach((k) => engine.orderFurniture(k)), 1500);
 		document.getElementById("hungry").onclick = () => { engine.hunger = 0.9; };
 		document.getElementById("rollgo").onclick = () => engine.interrupt(engine.bRoll(), "roll");
 		if (q.get("roll") === "1") setTimeout(() => engine.interrupt(engine.bRoll(), "roll"), 500);

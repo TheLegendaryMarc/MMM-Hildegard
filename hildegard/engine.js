@@ -224,6 +224,7 @@
 	E.notify = function (name, payload) {
 		if (this.eventNotify) this.eventNotify(name, payload);
 		if (this.weatherNotify) this.weatherNotify(name, payload);
+		if (this.furnNotify) this.furnNotify(name, payload);
 		switch (name) {
 			case "HILDEGARD_TOY": this.spawnToy((payload && payload.type) || payload || "ball"); break;
 			case "HILDEGARD_SLEEP": this.forceSleep = true; this.interrupt(this.bSleep(true), "sleep"); break;
@@ -425,6 +426,8 @@
 		if (box.classList.contains("from-right")) box.insertBefore(tray, toggle);
 		else box.appendChild(tray);
 		this.root.appendChild(box);
+		// bigger cat things that fold out upward (furniture.js)
+		if (this.buildFurnMenu) this.buildFurnMenu(box, keepOpen, collapsible);
 	};
 
 	E.onResize = function () {
@@ -907,6 +910,7 @@
 		this.updateEmotes(dt);
 		if (this.updateFeeding) this.updateFeeding(dt);
 		if (this.updateEvents) this.updateEvents(dt, ldt);
+		if (this.updateFurn) this.updateFurn(dt, ldt);
 
 		// interrupts happen only with four paws on the ground
 		if (this.pending && this.cat.mode === "ground") {
@@ -1310,6 +1314,7 @@
 			};
 			if (this.feedingWeights) this.feedingWeights(w);
 			if (this.weatherWeights) this.weatherWeights(w, a);
+			if (this.furnWeights) this.furnWeights(w, a);
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
 			this.wakeRequest = false;
 			this.huntTarget = null;
@@ -1330,6 +1335,7 @@
 			else if (choice === "beg") yield* this.bBeg();
 			else if (choice === "roll") yield* this.bRoll();
 			else if (choice === "sunbathe") yield* this.bSunbathe();
+			else if (choice.indexOf("furn:") === 0) yield* this.bFurn(choice.slice(5));
 			yield;
 		}
 	};

@@ -27,6 +27,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 - **Streicheln**: Auf Hildegard tippen, dann gibt es Herzchen und Schnurren. Im Schlaf zuckt sie nur mit dem Ohr.
 - **Füttern** (standardmäßig aus, einschalten mit `feeding: true`): Unten auf dem Boden steht ihr Napf. Antippen, und ein Messbecher kippt Trockenfutter hinein. Hildegard hört das, kommt angelaufen (je hungriger, desto schneller, und auch aus dem Schlaf), steckt den Kopf in den Napf und frisst Happen für Happen, hebt zwischendurch kauend den Kopf und schaut sich um. Danach tritt sie zurück, leckt sich das Maul und putzt sich das Gesicht. Nach einer großen Mahlzeit gibt es oft ein Verdauungsnickerchen.
 - **Hunger**: Sie wird mit der Zeit hungrig, am schnellsten um ihre Essenszeiten (Standard 7 und 18 Uhr). Ist sie hungrig und der Napf leer, setzt sie sich daneben und miaut dich an. Ist sie satt, schnuppert sie nur kurz oder frisst ein paar Happen und lässt den Rest für später. Hunger und Napfinhalt bleiben über einen Neustart erhalten.
+- **Katzenmöbel von Meow Prime**: Über dem Katzenknopf der Spielzeugkiste klappt eine zweite Spalte nach oben aus, mit größeren Sachen: Katzenbett, Futternapf mit Nassfutter, Trinkbrunnen, Kratzsäule mit Pompon, Raschel-Tunnel und Katzengras. Antippen, und Meow Prime liefert es. Hildegard kommt neugierig angetrabt und probiert es gleich aus: Sie hüpft ins Bett, tritt Milch, dreht sich und schläft eingerollt (ganz still), frisst den Napf leer und leckt sich das Maul, schlabbert am Brunnen und haut nach den Blubberblasen, kratzt an der Säule und schlägt den Pompon an, wackelt mit dem Po, flitzt in den Tunnel, raschelt darin herum, späht am anderen Ende heraus und saust davon, knabbert Grashalme ab. Jedes Teil bleibt ein paar Minuten (`furnitureMinutes`), sie kommt in der Zeit immer wieder darauf zurück, danach schrumpft es weich weg. Ein grüner Punkt am Knopf zeigt, was gerade da ist; nochmal antippen verlängert. Schläft sie gerade, wird sie von der Lieferung nicht geweckt.
 - **Zufällige Ereignisse**: Alle 2 bis 4 Stunden ein kleiner Gag, 101 verschiedene, dazu Feiertage, Vollmond, Freitagnacht-Disco und ihr Geburtstag. Details unten.
 
 ## Zufällige Ereignisse
@@ -219,6 +220,10 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `mealTimes` | `[7, 18]` | Essenszeiten (Stunden). Um diese Zeiten wird sie schneller hungrig und wartet am Napf. |
 | `hungerHours` | `8` | Ungefähr so viele Stunden nach dem Fressen ist sie wieder richtig hungrig. |
 | `rememberHunger` | `true` | Hunger und Napfinhalt im Browser speichern. |
+| `furniture` | `true` | Möbel-Spalte über dem Katzenknopf (Lieferung durch Meow Prime). |
+| `furnitureItems` | `["bed", "bowl", "fountain", "post", "tunnel", "grass"]` | Welche Möbel im Menü stehen. |
+| `furnitureMinutes` | `5` | So viele Minuten bleibt ein geliefertes Teil. |
+| `furnitureMax` | `3` | Höchstens so viele Teile gleichzeitig; sonst geht das älteste. |
 | `events` | `true` | Zufällige Ereignisse (siehe oben). `false` schaltet sie ab. |
 | `eventInterval` | `[120, 240]` | Minuten zwischen zwei zufälligen Ereignissen (min, max). Nachts vergeht die Zeit dafür halb so schnell. |
 | `eventButton` | `true` | Geschenk-Knopf in der Spielzeugkiste für ein zufälliges Ereignis. |
@@ -283,6 +288,7 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 | `HILDEGARD_WAKE` | – | Aufwecken |
 | `HILDEGARD_FEED` | – | Napf füllen |
 | `HILDEGARD_EVENT` | Nummer oder Name, z. B. `30` oder `"disco"`, leer = zufällig | Ein Ereignis sofort starten |
+| `HILDEGARD_FURNITURE` | `"bed"`, `"bowl"`, `"fountain"`, `"post"`, `"tunnel"`, `"grass"` | Meow Prime liefert dieses Möbelstück |
 | `USER_PRESENCE` | `true` | Wird jemand erkannt, wacht sie manchmal auf |
 
 ## Demo ohne MagicMirror
@@ -291,6 +297,8 @@ Andere Module (oder z. B. MMM-Remote-Control) können sie steuern:
 URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree=center` oder `tree=0` für ohne Kratzbaum; dazu `treex=40%25`, `treeh=0.6`, `levels=4`, `pompom=0`).
 
 Rolle ansehen: `?roll=1` (oder der Knopf „Rolle machen“ im Demo-Menü).
+
+Möbel ansehen: `?furn=bed,tunnel` lässt sie gleich liefern (`furnmin=1` für eine Minute Standzeit); im Demo-Menü gibt es dazu „Meow Prime liefern“.
 
 Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder `date=2026-12-20` für den Aufbau des Weihnachtsbaums; im Menü gibt es „Weihnachtsbaum aufstellen“ und „abbauen“), `rain=1` (Regen vortäuschen), `weather=sun|clouds|rain|thunder|snow|fog|wind|cold|hot` (Wetter von MMM-OpenWeatherMapForecast vortäuschen, auch im Menü; dazu `temp=` und `wind=`), `sunbathe=1` (gleich ein Sonnenbad), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
 
@@ -312,4 +320,5 @@ Falls es trotzdem ruckelt: `fps: 30` setzen und sicherstellen, dass Electron mit
 - `hildegard/sprites.js`: die Pixel-Art, aus Einzelteilen (Kopf, Körper, Beine, prozeduraler Schwanz) zusammengesetzt
 - `hildegard/engine.js`: Welt, Wegfindung über die Module, Verhalten, Spielzeug, Spielangel
 - `hildegard/feeding.js`: Futternapf, Hunger, Fressen und Maul lecken
+- `hildegard/furniture.js`: Möbel-Menü, Bett, Napf, Brunnen, Kratzsäule, Tunnel, Katzengras
 - `MMM-Hildegard.css`: Ebenen und Spielzeugkiste
