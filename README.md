@@ -31,7 +31,7 @@ Per Touchscreen spielst du mit ihr mit einer Spielangel.
 
 ## Zufällige Ereignisse
 
-Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags, jedes Mal ein anderer. Manche gibt es nur zu bestimmten Zeiten oder an bestimmten Tagen. Die Spielzeugkiste hat dafür auch einen eigenen Knopf (das kleine Geschenk): Antippen startet sofort ein zufälliges Ereignis.
+Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: lauter kleine Gags, jedes Mal ein anderer. Manche gibt es nur zu bestimmten Zeiten oder an bestimmten Tagen. Die Spielzeugkiste hat dafür auch einen eigenen Knopf (das kleine Geschenk): Antippen startet sofort ein zufälliges Ereignis.
 
 | Nr. | Ereignis | Was passiert | Wann |
 | --- | --- | --- | --- |
@@ -95,6 +95,26 @@ Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags
 | 58 | Regenschirm | Sitzt mit Mini-Schirm im Regen. | nur wenn Regen gemeldet wird |
 | 59 | Eis-Kopfschmerz | Leckt am Eis, kneift die Augen zu, schüttelt den Kopf. | |
 | 60 | Geist der Vergangenheit | Eine durchsichtige Baby-Hildegard rennt vorbei. | |
+| 61 | Kaffeeklatsch | Trinkt vornehm aus einer winzigen Teetasse, Pfötchen abgespreizt. | lieber nachmittags |
+| 62 | Ufo-Entführung | Ein Ufo hebt sie im Lichtstrahl hoch, stellt fest „nur eine Katze“ und lässt sie fallen. | lieber nachts |
+| 63 | Vogelscheuche | Steht ganz still, bis ein Vogel auf ihrem Kopf landet. | |
+| 64 | Zeitlupe | Ein Sprung in extremer Zeitlupe, mit flatternden Ohren. | |
+| 65 | Rückwärtsgang | Läuft ein Stück und spult dann rückwärts zurück. | |
+| 66 | Fitness-Tracker | Ein Schrittzähler zählt mit, bei 9.999 bleibt sie demonstrativ stehen. | |
+| 67 | Malerin | Malt mit dem Schwanz ein Bild, das sich als Fisch entpuppt. | |
+| 68 | Eingeschnappt | Dreht sich weg und schaut nur ab und zu über die Schulter. | |
+| 69 | Schluckauf | Bei jedem „Hicks“ hüpft sie ein Stück hoch. | |
+| 70 | Karaoke | Singt am Mikrofon, die Noten fliegen schief davon. | lieber abends |
+| 71 | Bücherturm | Stapelt drei Bücher, setzt sich drauf, der Turm kippt langsam. | |
+| 72 | Kurier-Taube | Eine Taube bringt einen Brief, sie liest ihn und frisst ihn auf. | |
+| 73 | Doppelgängerin | Ein Pappaufsteller von ihr, misstrauisch beschnuppert, umgeschubst: Pappe. | |
+| 74 | Fallschirm | Springt von einer Kante und schwebt am Fallschirm herunter. | |
+| 75 | Ballett | Pirouette im Tutu und eine Verbeugung. | |
+| 76 | Löwenmähne | Mit riesiger Mähne brüllt sie ganz leise „miep“. | |
+| 77 | Gewitter | Eine Gewitterwolke blitzt, ihr Fell steht elektrisch ab. | |
+| 78 | Postkarte | Eine Urlaubskarte flattert herunter, sie träumt sich hin. | |
+| 79 | Gehirnjogging | Löst an der Tafel „1 + 1 = Fisch“. | |
+| 80 | Kuchendiebin | Eine Staubwolke, ein Stück Kuchen fehlt, sie hat Sahne an der Nase. | |
 
 Hildegard bleibt dabei immer im Bild und taucht nie mitten im Bildschirm auf (beim Ninja-Trick fliegt sie sichtbar in der Rauchwolke). Im Schlaf bewegt sie sich auch bei den Ereignissen nicht. Wird sie gestört (Spielangel, Streicheln, Futter), bricht das Ereignis ab und räumt alles weg.
 
