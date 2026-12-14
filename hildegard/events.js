@@ -35,7 +35,7 @@
 		eventList: null,           // only these events (ids or numbers), null = all
 		eventsOff: [],             // never these events (ids or numbers)
 		seasonal: true,            // holiday events and decorations (Christmas tree)
-		xmasTree: ["12-18", "01-06"], // Christmas tree stands from/to ("MM-DD"), false = never
+		xmasTree: ["12-14", "01-06"], // Christmas tree stands from/to ("MM-DD"), false = never
 		birthday: null,            // Hildegard's birthday, "MM-DD" (party hat and confetti)
 		debugDate: null,           // pretend it is this date, "YYYY-MM-DD" (testing)
 		debugRain: false           // pretend the weather module reports rain (testing)

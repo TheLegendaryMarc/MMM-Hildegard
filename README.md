@@ -70,7 +70,7 @@ Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags
 | 33 | Pfoten-Massage | Milchtritt mit sichtbarem Schnurren. | |
 | 34 | Rache-Blick | Starrt nach dem Spielen noch lange dorthin, wo die Spielangel war. | nach der Spielangel |
 | 35 | Geburtstagsparty | Partyhut (den ganzen Tag), Kuchen mit Kerze, Konfetti. | an `birthday` |
-| 36 | Weihnachts-Chaos | In der Weihnachtszeit stellt sie einmal einen kleinen Weihnachtsbaum auf: Ein Karton fällt herunter, sie schiebt ihn an seinen Platz, der Baum springt heraus, die Lichter gehen an. Der Baum bleibt als Deko stehen, alle anderen Ereignisse laufen ganz normal weiter. Ab und zu wirft sie eine Kugel herunter. Am Ende der Zeit baut sie ihn wieder ab und schiebt den Karton aus dem Bild. | 18.12. bis 6.1. (`xmasTree`) |
+| 36 | Weihnachts-Chaos | In der Weihnachtszeit stellt sie einmal einen kleinen Weihnachtsbaum auf: Ein Karton fällt herunter, sie schiebt ihn an seinen Platz, der Baum springt heraus, die Lichter gehen an. Der Baum bleibt als Deko stehen, alle anderen Ereignisse laufen ganz normal weiter. Ab und zu wirft sie eine Kugel herunter. Am Ende der Zeit baut sie ihn wieder ab und schiebt den Karton aus dem Bild. | 14.12. bis 6.1. (`xmasTree`) |
 | 37 | Ostereier-Suche | Versteckt bunte Eier auf den Modulen und in den Ecken. | Karfreitag bis Ostermontag |
 | 38 | Gespenster-Halloween | Mit Bettlaken und Augenlöchern, „Buuuh!“, schwebt kurz. | 31. Oktober |
 | 39 | Schreck-Sprung | Hinter ihr liegt plötzlich eine Gurke: senkrechter Sprung. | |
@@ -165,7 +165,7 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `eventList` | `null` | Nur diese Ereignisse, als Nummer oder Name, z. B. `[2, 9, "disco"]`. `null` = alle. |
 | `eventsOff` | `[]` | Diese Ereignisse nie, z. B. `[21, 23]` (die Module verschieben/blinken lassen). |
 | `seasonal` | `true` | Feiertags-Ereignisse und die Weihnachtsdeko. |
-| `xmasTree` | `["12-18", "01-06"]` | Von wann bis wann der Weihnachtsbaum steht (`"MM-TT"`). `false` = nie. |
+| `xmasTree` | `["12-14", "01-06"]` | Von wann bis wann der Weihnachtsbaum steht (`"MM-TT"`). `false` = nie. |
 | `birthday` | `null` | Hildegards Geburtstag als `"MM-TT"`, z. B. `"04-17"`: Partyhut den ganzen Tag, Kuchen und Konfetti. |
 | `debugDate` | `null` | Datum vortäuschen (`"2026-10-31"`), zum Testen. |
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |

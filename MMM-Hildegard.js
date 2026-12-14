@@ -47,7 +47,7 @@ Module.register("MMM-Hildegard", {
 		eventList: null,
 		eventsOff: [],
 		seasonal: true,
-		xmasTree: ["12-18", "01-06"],
+		xmasTree: ["12-14", "01-06"],
 		birthday: null,
 		debugDate: null,
 		debug: false
