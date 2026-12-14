@@ -882,6 +882,8 @@
 			arm(19, 11, 25, 7 - f, "W"); arm(13, 12, 14, 15, "W");
 		} else if (p === "strum") {
 			arm(12, 11, 11, 15, "W"); arm(19, 12, 17, 17 + f, "W");
+		} else if (p === "mid") { // halfway between hold and up (lifting)
+			arm(12, 11, 9, 8, "W"); arm(19, 11, 21, 8, "W");
 		} else { // hold
 			arm(12, 11, 13, 14 - f, "W"); arm(19, 11, 18, 14 - f, "W");
 		}
