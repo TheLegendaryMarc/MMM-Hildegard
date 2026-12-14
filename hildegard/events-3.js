@@ -86,6 +86,8 @@
 		weight: function (ctx) { return ctx.weekday === 6 && ctx.hour < 1 ? 10 : 0; },
 		daily: function (ctx) { return ctx.weekday === 6 ? { from: 0, to: 0.6, chance: 1 } : null; },
 		run: function* () {
+			// with dance.js loaded she gets up and really dances (the long show)
+			if (HE.discoShow) { yield* HE.discoShow.call(this, true); return; }
 			const S = this.S, c = this.cat;
 			const W = this.W, H = this.H;
 			// the ball on its string, coming down from the ceiling

@@ -2958,5 +2958,6 @@
 	HildegardEngine.TAIL = TAIL;
 	HildegardEngine.pixelArt = pixelArt;
 	HildegardEngine.weighted = weighted;
+	HildegardEngine.HEAD_DEFAULT = HEAD_DEFAULT; // new poses add their natural head view here
 	root.HildegardEngine = HildegardEngine;
 })(window);

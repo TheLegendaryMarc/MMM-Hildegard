@@ -1263,7 +1263,8 @@
 		GW: GW, GH: GH, OX: OX, OY: OY, FEET_ROW: FEET_ROW,
 		DEFAULT_PALETTE: DEFAULT_PALETTE,
 		Grid: Grid, Painter: Painter, POSES: POSES, GAITS: GAITS,
-		TRANSITIONS: TRANSITIONS, stretchShift: stretchShift, family: family, transition: transition, turnFrames: turnFrames
+		TRANSITIONS: TRANSITIONS, stretchShift: stretchShift, family: family, transition: transition, turnFrames: turnFrames,
+		head: head
 	};
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.HildegardSprites = api;
