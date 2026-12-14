@@ -140,6 +140,23 @@ Hildegard bleibt dabei immer im Bild und taucht nie mitten im Bildschirm auf (be
 
 Regen erkennt sie am Wetter-Modul (Notification `CURRENTWEATHER_TYPE` oder die Wetter-Icons auf dem Bildschirm).
 
+### Wetter (MMM-OpenWeatherMapForecast)
+
+Läuft [MMM-OpenWeatherMapForecast](https://github.com/MarcLandis/MMM-OpenWeatherMapForecast), hört Hildegard auf dessen Wetterdaten (Notification `OPENWEATHER_ONE_CALL_FORECAST_WEATHER_UPDATE`; kam die vor ihr, liest sie die Daten direkt beim Modul). Nichts weiter einzustellen, die Einheiten übernimmt sie aus dem Modul.
+
+| Wetter | Was passiert |
+|---|---|
+| Regen, Niesel | Regenschirm und Wetter-Beschwerde werden wahrscheinlich, mehr Nickerchen |
+| Gewitter | Gewitter-Ereignis viel häufiger, Beschwerde („Donnerwetter!“), weniger toben |
+| Schnee | Schneemann und Schneeflocken-Fang deutlich häufiger (auch außerhalb Dez–Feb) |
+| Sonne (tagsüber) | Fensterplatz häufiger; im Alltag sucht sie sich einen Sonnenfleck auf dem Boden und räkelt sich darin |
+| bewölkt, Nebel | Fensterplatz selten, mehr dösen |
+| Wind / Sturm | Laubhaufen (Herbst) häufiger, bei Sturm Wetter-Beschwerde |
+| kalt (gefühlt ≤ 3 °C) | schläft mehr und rollt sich eng zusammen, weniger toben, Eis selten; in der Sonne liegt sie dann besonders gern |
+| heiß (≥ 26 °C) | liegt lang ausgestreckt, öfter auf dem Rücken, spielt weniger, Eis häufiger, meidet die Sonne |
+
+Einstellungen: `weather` (`true`, `false` = Wetter ignorieren), `cold` (3), `hot` (26), `weatherUnits` (`null` = aus dem Modul).
+
 ## Installation
 
 ```bash
@@ -209,6 +226,7 @@ Eine `position` braucht das Modul nicht: Hildegard bekommt eine eigene, durchsic
 | `seasonal` | `true` | Feiertags-Ereignisse und die Weihnachtsdeko. |
 | `xmasTree` | `["12-14", "01-06"]` | Von wann bis wann der Weihnachtsbaum steht (`"MM-TT"`). `false` = nie. |
 | `birthday` | `null` | Hildegards Geburtstag als `"MM-TT"`, z. B. `"04-17"`: Partyhut den ganzen Tag, Kuchen und Konfetti. |
+| `weather` | `true` | Auf das Wetter von MMM-OpenWeatherMapForecast reagieren (siehe oben). `cold`/`hot` setzen die Grenzen in °C. |
 | `debugDate` | `null` | Datum vortäuschen (`"2026-10-31"`), zum Testen. |
 | `debug` | `false` | Zeigt die erkannten Flächen und Tageszeit-Aktivität. |
 | `debugHour` | `null` | Uhrzeit vortäuschen (0–24), zum Testen. |
@@ -273,7 +291,7 @@ URL-Parameter: `?hour=19&speed=5&debug=1&scale=4&tree=left` (`tree=right`, `tree
 
 Rolle ansehen: `?roll=1` (oder der Knopf „Rolle machen“ im Demo-Menü).
 
-Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder `date=2026-12-20` für den Aufbau des Weihnachtsbaums; im Menü gibt es „Weihnachtsbaum aufstellen“ und „abbauen“), `rain=1` (Regen vortäuschen), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
+Ereignisse ansehen: `?event=30` (oder `?event=disco`) startet das Ereignis gleich nach dem Hereinlaufen. Im Demo-Menü gibt es außerdem eine Auswahl aller Ereignisse mit Start-Knopf. Dazu passen `date=2026-10-31` (Datum vortäuschen, z. B. für Halloween, Ostern oder `date=2026-12-20` für den Aufbau des Weihnachtsbaums; im Menü gibt es „Weihnachtsbaum aufstellen“ und „abbauen“), `rain=1` (Regen vortäuschen), `weather=sun|clouds|rain|thunder|snow|fog|wind|cold|hot` (Wetter von MMM-OpenWeatherMapForecast vortäuschen, auch im Menü; dazu `temp=` und `wind=`), `sunbathe=1` (gleich ein Sonnenbad), `birthday=12-14` und `events=0` (keine zufälligen Ereignisse).
 
 ## Raspberry Pi 4
 

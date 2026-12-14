@@ -223,6 +223,7 @@
 
 	E.notify = function (name, payload) {
 		if (this.eventNotify) this.eventNotify(name, payload);
+		if (this.weatherNotify) this.weatherNotify(name, payload);
 		switch (name) {
 			case "HILDEGARD_TOY": this.spawnToy((payload && payload.type) || payload || "ball"); break;
 			case "HILDEGARD_SLEEP": this.forceSleep = true; this.interrupt(this.bSleep(true), "sleep"); break;
@@ -1308,6 +1309,7 @@
 				roll: this.rollWeight ? this.rollWeight(a) : 0
 			};
 			if (this.feedingWeights) this.feedingWeights(w);
+			if (this.weatherWeights) this.weatherWeights(w, a);
 			if (this.forceSleep) { this.forceSleep = false; w.sleep = 1000; }
 			this.wakeRequest = false;
 			this.huntTarget = null;
@@ -1327,6 +1329,7 @@
 			else if (choice === "eat") yield* this.bEatBowl(false);
 			else if (choice === "beg") yield* this.bBeg();
 			else if (choice === "roll") yield* this.bRoll();
+			else if (choice === "sunbathe") yield* this.bSunbathe();
 			yield;
 		}
 	};
@@ -2039,7 +2042,7 @@
 
 		const minutes = lerp(14, 2, a) * rand(0.5, 1.4) * this.cfg.sleepiness;
 		const dur = minutes * 60;
-		const pos = weighted({ curl: 3, sprawl: 1.5, loaf: 0.7 });
+		const pos = weighted(this.sleepPoses ? this.sleepPoses() : { curl: 3, sprawl: 1.5, loaf: 0.7 });
 		// Asleep she lies perfectly still (Marc's wish): no breathing, no
 		// turning over, no ear or tail twitches. Only the ZZZ float up.
 		const head = { eyes: "closed", ears: "up" };

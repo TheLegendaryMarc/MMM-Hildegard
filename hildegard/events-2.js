@@ -269,7 +269,7 @@
 			c.facing = cx >= c.x ? 1 : -1;
 			yield* this.hold(0.6, "stand", { head: { eyes: "open" } }, "up");
 			this.emoteArt(EM.anger, 1.4);
-			this.say(pick(["Regen?!", "Schon wieder Regen.", "Pfff."]), 2);
+			this.say(pick(this.weatherGripe ? this.weatherGripe() : ["Regen?!", "Schon wieder Regen.", "Pfff."]), 2);
 			// her own little rain cloud gathers over her head
 			const cloud = this.prop(CLOUD, { x: c.x, y: c.y - 30 * S, layer: "top", op: 0.95, fadeIn: 1.2 });
 			let dropT = 0;

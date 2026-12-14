@@ -53,6 +53,8 @@
 		<button id="rollgo">Rolle machen</button>
 		<label>Ereignis <select id="evsel" style="max-width:190px"><option value="">zufällig</option></select></label>
 		<button id="evgo">Ereignis starten</button>
+		<label>Wetter <select id="wxsel"><option value="">keins</option><option value="sun">Sonne</option><option value="clouds">bewölkt</option><option value="rain">Regen</option><option value="thunder">Gewitter</option><option value="snow">Schnee</option><option value="fog">Nebel</option><option value="wind">Sturm</option><option value="cold">eisig kalt</option><option value="hot">Hitze</option></select></label>
+		<button id="sungo">Sonnenbad</button>
 		<div style="margin-top:6px;max-width:200px;line-height:1.4">Ziehen = Spielangel<br>Tippen auf Hildegard = streicheln<br>Tippen auf den Napf = füttern</div>
 	</div>
 
@@ -67,6 +69,7 @@
 	<script src="../hildegard/events-4.js"></script>
 	<script src="../hildegard/events-5.js"></script>
 	<script src="../hildegard/events-6.js"></script>
+	<script src="../hildegard/weather.js"></script>
 	<script>
 		const q = new URLSearchParams(location.search);
 		const cfg = {
@@ -115,6 +118,24 @@
 		document.getElementById("hungry").onclick = () => { engine.hunger = 0.9; };
 		document.getElementById("rollgo").onclick = () => engine.interrupt(engine.bRoll(), "roll");
 		if (q.get("roll") === "1") setTimeout(() => engine.interrupt(engine.bRoll(), "roll"), 500);
+		// fake weather, the way MMM-OpenWeatherMapForecast broadcasts it
+		const WX = { sun: [800, 18], clouds: [804, 12], rain: [501, 11], thunder: [211, 19], snow: [601, -2], fog: [741, 6], wind: [803, 10, 16], cold: [800, -8], hot: [800, 31] };
+		const setWx = (k) => {
+			if (!WX[k]) { engine.weather = null; engine._ctxT = 0; return; }
+			const [id, temp, wind] = WX[k];
+			const h = engine.now().getHours(), day = h >= 7 && h < 19;
+			const t = Number(q.get("temp") || temp);
+			engine.notify("OPENWEATHER_ONE_CALL_FORECAST_WEATHER_UPDATE", { current: {
+				dt: Date.now() / 1000, temp: t, feels_like: t - (wind ? 4 : 1), clouds: id === 800 ? 0 : 90,
+				wind_speed: Number(q.get("wind") || wind || 3), wind_gust: (wind || 3) * 1.5,
+				weather: [{ id: id, main: k, description: k, icon: "01" + (day ? "d" : "n") }] } });
+		};
+		const wxsel = document.getElementById("wxsel");
+		wxsel.value = q.get("weather") || "";
+		setWx(wxsel.value);
+		wxsel.onchange = () => setWx(wxsel.value);
+		document.getElementById("sungo").onclick = () => { if (!WX[wxsel.value]) { wxsel.value = "sun"; setWx("sun"); } engine.interrupt(engine.bSunbathe(), "sunbathe"); };
+		if (q.get("sunbathe") === "1") setTimeout(() => engine.interrupt(engine.bSunbathe(), "sunbathe"), 500);
 		document.getElementById("toggle").onclick = () => document.getElementById("panel").classList.toggle("hide");
 		["pointerdown", "pointerup", "pointermove"].forEach((n) => document.getElementById("panel").addEventListener(n, (e) => e.stopPropagation()));
 		// live clock in the fake clock module
