@@ -59,7 +59,7 @@ Alle 2 bis 4 Stunden (nachts seltener) passiert etwas Besonderes: 60 kleine Gags
 | 22 | Geheimes Treffen | Eine rote Katze schaut vom Rand herein, beide starren sich an. | |
 | 23 | Fernbedienung | Tritt auf ein Modul, es blinkt. Sie war's nicht. | braucht ein Modul |
 | 24 | Schwanz-Feind | Jagt den eigenen Schwanz im Kreis und fällt um. | |
-| 25 | Pizza-Lieferung | Ein winziger Bote bringt einen Fisch und verbeugt sich. | |
+| 25 | Paket-Lieferung | Ein winziger Miazon-Bote bringt ein Paket, verbeugt sich und geht. Sie stupst es an, die Klappen springen auf: ein Fisch! | |
 | 26 | Kochshow | Mit Kochmütze am Topf, heraus springt eine Maus. | |
 | 27 | Bürojob | Tippt wild auf einem Mini-Laptop, Kaffee daneben. | |
 | 28 | Katzengedicht | „Miau. Miau. Miau.“ und eine Verbeugung. | |

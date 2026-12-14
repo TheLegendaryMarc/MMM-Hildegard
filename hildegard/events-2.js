@@ -397,11 +397,104 @@
 		}
 	});
 
+	// ======================================================================
+	// Animation helpers for events 21-40: props grow out of the floor and
+	// shrink away instead of popping in and out, toys fade in, little
+	// figures turn around with a squeeze, her picture dissolves when her
+	// colors change. All of it is a few numbers per frame (cheap on a Pi).
+	const easeOut = function (t) { t = clamp(t, 0, 1); return 1 - (1 - t) * (1 - t) * (1 - t); };
+	const backOut = function (t) { t = clamp(t, 0, 1); const s = 1.7; return 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2); };
+	const ANIMS = [];
+	const FX = HE.fx2140 = {
+		ease: ease, easeOut: easeOut, backOut: backOut,
+		// fn(t, dt) is called every frame until it returns true
+		run: function (fn) { ANIMS.push({ fn: fn, t: 0 }); },
+		tick: function (dt) {
+			for (let i = ANIMS.length - 1; i >= 0; i--) {
+				const a = ANIMS[i];
+				a.t += dt;
+				let done = true;
+				try { done = a.fn(a.t, dt); } catch (e) { done = true; }
+				if (done) ANIMS.splice(i, 1);
+			}
+		},
+		// a prop springs up out of the floor (anchor: bottom middle)
+		popIn: function (p, d, delay) {
+			d = d || 0.45; delay = delay || 0;
+			p.fadeIn = 0; p.k = 0; p.sx = 0.6; p.sy = 0.15;
+			FX.run(function (t) {
+				if (p.dead || p.dying) return true;
+				const u = (t - delay) / d;
+				if (u < 0) return false;
+				p.k = clamp(u * 2.5, 0, 1);
+				p.sy = Math.max(0.05, lerp(0.15, 1, backOut(u)));
+				p.sx = lerp(0.6, 1, easeOut(u * 1.3));
+				if (u >= 1) { p.sx = p.sy = 1; p.k = 1; return true; }
+				return false;
+			});
+			return p;
+		},
+		// ... and sinks away again: a little hop, then squashed flat and gone
+		popOut: function (self, p, d) {
+			if (!p || p.dead || p.leaving) return;
+			p.leaving = true;
+			d = d || 0.4;
+			const op0 = p.op;
+			FX.run(function (t) {
+				if (p.dead) return true;
+				const u = t / d;
+				if (u < 0.25) { p.sy = 1 + 0.12 * Math.sin(u / 0.25 * Math.PI); p.sx = 1 - 0.06 * Math.sin(u / 0.25 * Math.PI); }
+				else { const v = ease((u - 0.25) / 0.75); p.sy = lerp(1, 0.08, v); p.sx = lerp(1, 1.25, v); p.op = op0 * (1 - ease((u - 0.45) / 0.55)); }
+				if (u >= 1) { self.killProp(p); return true; }
+				return false;
+			});
+		},
+		// a toy (engine toy, no own fade) fades in
+		toyIn: function (toy, d) {
+			if (!toy || !toy.frames) return toy;
+			toy.frames.forEach(function (f) { f.style.transition = "none"; f.style.opacity = 0; });
+			void toy.el.offsetWidth;
+			toy.frames.forEach(function (f) { f.style.transition = "opacity " + (d || 0.5) + "s ease-out"; f.style.opacity = 1; });
+			return toy;
+		},
+		// a prop turns around: narrower, flip, wider again
+		flipProp: function (p, flip, d) {
+			d = d || 0.3;
+			let flipped = false;
+			FX.run(function (t) {
+				if (p.dead) return true;
+				const u = t / d;
+				if (u >= 0.5 && !flipped) { flipped = true; p.flip = flip; }
+				p.sx = u < 0.5 ? lerp(1, 0.3, ease(u * 2)) : lerp(0.3, 1, ease(u * 2 - 1));
+				if (u >= 1) { p.sx = 1; return true; }
+				return false;
+			});
+		},
+		// a prop glides to x, y (eased)
+		glide: function (p, x, y, d, fn) {
+			const x0 = p.x, y0 = p.y;
+			FX.run(function (t) {
+				if (p.dead) return true;
+				const u = ease(t / d);
+				p.x = lerp(x0, x, u); p.y = lerp(y0, y, u);
+				if (t >= d) { if (fn) fn(); return true; }
+				return false;
+			});
+		},
+		// her picture dissolves (dithered) from what is on screen now into
+		// whatever is drawn next: for color changes
+		dissolve: function (self, d) {
+			if (self.shownPx) self.dis = { from: self.shownPx.slice(), e: 0, d: d || 0.3 };
+		}
+	};
+
 	// ------------------------------------------------------ 21. Kopfstoß-Attacke
-	// She rubs her head against the edge of a module until it slides a bit.
+	// She rubs her cheek on the corner of a module, again and again, purring,
+	// until the module creeps sideways (smoothly, it slides back later).
 	HE.addEvent({
 		id: "kopfstoss", n: 21, title: "Kopfstoß-Attacke",
 		weight: function () { return this.edgeSpot() ? 1 : 0; },
+		tick: function (dt) { FX.tick(dt); },
 		run: function* () {
 			const S = this.S, c = this.cat;
 			const sp = this.edgeSpot();
@@ -409,31 +502,46 @@
 			const el = this.surfEl(sp.surf);
 			if (!(yield* this.goTo(sp.surf, sp.x, 15 * S))) return;
 			yield* this.turn(-sp.dir);
+			yield* this.hold(0.5, "stand", { head: { eyes: "open" } }, "up");
 			yield* this.turn(sp.dir);
-			// rubbing her cheek on the corner, the module creeps sideways
+			yield* this.hold(0.4, "stand", { low: 1, head: { eyes: "half" } }, "up");
 			let moved = 0;
 			const max = rand(8, 14);
 			const old = el ? { translate: el.style.translate, transition: el.style.transition } : null;
-			if (el) this.ev.undo.push(function () {
-				setTimeout(function () {
-					el.style.transition = (old.transition ? old.transition + ", " : "") + "translate 1.2s ease";
-					el.style.translate = old.translate || "";
-					setTimeout(function () { el.style.transition = old.transition; }, 1400);
-				}, 15000);
-			});
-			const n = Math.floor(rand(6, 10));
-			for (let i = 0; i < n; i++) {
-				yield* this.hold(0.28, "eat", { dip: -1, head: { eyes: "happy", ears: i % 2 ? "twitchL" : "up" } }, "up");
-				yield* this.hold(0.28, "eat", { dip: 1, head: { eyes: "happy" } }, "up");
-				if (el && i > 1 && moved < max) {
-					const step = Math.min(max - moved, rand(1, 2.5));
-					moved += step;
-					el.style.translate = (sp.dir * moved).toFixed(1) + "px 0";
-					c.x += sp.dir * step;
-					if (i % 3 === 0) this.emote("heart");
-				}
+			if (el) {
+				el.style.transition = (old.transition ? old.transition + ", " : "") + "translate 0.7s cubic-bezier(.25,.8,.35,1)";
+				this.ev.undo.push(function () {
+					setTimeout(function () {
+						el.style.transition = (old.transition ? old.transition + ", " : "") + "translate 1.6s cubic-bezier(.45,0,.3,1)";
+						el.style.translate = old.translate || "";
+						setTimeout(function () { el.style.transition = old.transition; }, 1800);
+					}, 15000);
+				});
 			}
+			// rub, rub, rub: the head dips and slides along the corner, the
+			// body leans into it, the module gives a little each time
+			const per = 0.62, x0 = c.x, T = per * Math.floor(rand(7, 10));
+			let lastK = -1;
+			this.holdScale = true;
+			yield* this.hold(T, "stand", {}, "up", function (e, dt) {
+				const ph = (e % per) / per, s = Math.sin(ph * Math.PI * 2);
+				const k = Math.floor(e / per);
+				this.setPose("stand", { low: 1, headDx: 1, headDy: Math.round(2 + 1.6 * s), head: { eyes: "happy", ears: s > 0.4 ? "twitchL" : "up", turn: s > 0 ? 1 : 2 } }, "up");
+				c.sx = 1 + 0.035 * s;
+				if (k !== lastK) {
+					lastK = k;
+					if (el && k >= 2 && moved < max) {
+						moved += Math.min(max - moved, rand(1.2, 2.4));
+						el.style.translate = (sp.dir * moved).toFixed(1) + "px 0";
+					}
+					if (k % 3 === 2) this.emote("heart");
+				}
+				c.x = lerp(c.x, x0 + sp.dir * moved, Math.min(1, dt * 3));
+			});
+			this.holdScale = false;
+			c.x = x0 + sp.dir * moved;
 			this.refreshSurfaces();
+			yield* this.hold(0.5, "stand", { low: 1, head: { eyes: "half" } }, "up");
 			yield* this.hold(1.2, "sitFront", { head: { eyes: "happy", look: 2 } }, "sit");
 			this.emoteArt(EM.purr, 1.6);
 			yield* this.hold(1.5, "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
@@ -441,8 +549,8 @@
 	});
 
 	// ----------------------------------------------------- 22. Geheimes Treffen
-	// Another cat peeks in from the edge of the screen. They stare at each
-	// other ... then it is gone.
+	// Another cat strolls in at the edge of the screen and stops. They stare
+	// at each other, trade a slow cat blink ... and it strolls off again.
 	const TABBY = { K: "#c8661e", k: "#e08a3a", W: "#f6e2c8", w: "#d8bea0", E: "#d8c040", l: "#8a4a14" };
 	HE.addEvent({
 		id: "treffen", n: 22, title: "Geheimes Treffen",
@@ -451,30 +559,51 @@
 			if (!(yield* onFloor(this, 0))) return;
 			const left = c.x > this.W / 2;
 			const ex = left ? -4 * S : this.W + 4 * S;
-			const other = this.otherCat(TABBY, { x: left ? -28 * S : this.W + 28 * S, y: this.floorY, layer: "back" });
+			const out = left ? -34 * S : this.W + 34 * S;
+			const other = this.otherCat(TABBY, { x: out, y: this.floorY, layer: "back" });
 			other.flip = left ? 1 : -1;
-			other.cat.pose = "stand"; other.cat.opts = { head: { turn: 2, eyes: "open" } };
-			let phase = "in";
+			const L = SP.GAITS.walk.L;
+			const mood = { turn: 2, eyes: "open" };
+			let target = ex, v = 0, dist = 0;
 			other.update = function (p, dt) {
-				const tx = phase === "in" ? ex : left ? -30 * S : this.W + 30 * S;
-				p.x += clamp(tx - p.x, -40 * S * dt, 40 * S * dt);
-				if (phase === "out" && Math.abs(p.x - tx) < 1) this.killProp(p);
+				const d = target - p.x;
+				v = lerp(v, clamp(d * 2.2, -24 * S, 24 * S), Math.min(1, dt * 4));
+				p.x += v * dt;
+				dist += Math.abs(v * dt) / S;
+				const moving = Math.abs(v) > 1.5 * S;
+				p.cat.pose = moving ? "walk" : "stand";
+				p.cat.opts = moving ? { phase: (Math.floor(dist) % L) / L, head: mood } : { head: mood };
+				if (target === out && Math.abs(d) < 3 * S) this.killProp(p);
 			};
 			this.lookAt(other);
-			yield* this.hold(2, "stand", { head: { eyes: "open" } }, "up");
-			c.facing = left ? -1 : 1;
-			yield* this.hold(0.6, "stand", { head: { eyes: "wide" } }, "up");
-			// the stare
-			const T = rand(6, 9);
-			yield* this.hold(T, "stand", { head: { eyes: "wide" } }, "up", function (e) {
-				this.blinkT = 1;
-				const blink = e > T * 0.6 && e < T * 0.6 + 0.9;
-				this.setPose("stand", { head: { eyes: blink ? "closed" : "wide" } }, "up");
-				other.cat.opts = { head: { turn: 2, eyes: e > T * 0.62 && e < T * 0.62 + 0.9 ? "closed" : "open" } };
-			});
-			phase = "out";
-			other.cat.opts = { head: { turn: 1, eyes: "open" } };
 			yield* this.hold(1.6, "stand", { head: { eyes: "open" } }, "up");
+			c.facing = left ? -1 : 1;
+			this.twitch = 1;
+			// creep a little closer, low on the ground
+			const fr = this.surfRange(this.surfaces.floor);
+			const near = clamp(left ? 70 * S : this.W - 70 * S, fr[0], fr[1]);
+			if ((left && c.x > near + 20 * S) || (!left && c.x < near - 20 * S)) {
+				this.walkOpts = { low: 2 };
+				yield* this.walkTo(clamp(c.x + clamp(near - c.x, -45 * S, 45 * S), fr[0], fr[1]), 11 * S);
+				this.walkOpts = null;
+			}
+			yield* this.hold(0.8, "stand", { head: { eyes: "wide", ears: "twitchR" } }, "puff");
+			// the stare, then a slow blink back and forth (cats saying hello)
+			const T = rand(6, 8);
+			yield* this.hold(T, "stand", { head: { eyes: "wide" } }, "up", function (e) {
+				const u = e / T;
+				const her = u < 0.5 ? "wide" : u < 0.56 ? "half" : u < 0.66 ? "closed" : u < 0.72 ? "half" : "open";
+				this.setPose(u < 0.45 ? "stand" : "sit", { head: { eyes: her } }, u < 0.45 ? "up" : "sit");
+				mood.eyes = u < 0.62 ? "open" : u < 0.68 ? "half" : u < 0.78 ? "closed" : u < 0.84 ? "half" : "open";
+			});
+			this.emote("heart");
+			yield* this.hold(0.8, "sit", { head: { eyes: "happy" } }, "sit");
+			// off it goes: turns around and strolls away
+			mood.turn = 1;
+			FX.flipProp(other, -other.flip, 0.35);
+			yield* this.hold(0.4, "sit", { head: { eyes: "open" } }, "sit");
+			target = out;
+			yield* this.hold(1.8, "sit", { head: { eyes: "open" } }, "sit");
 			this.lookNo();
 			this.emote("what");
 			yield* this.hold(1.5, "sitFront", { head: { look: 2 } }, "sit");
@@ -482,7 +611,8 @@
 	});
 
 	// --------------------------------------------------------- 23. Fernbedienung
-	// She steps on a module and it flashes. It wasn't her.
+	// She steps on a module and it goes haywire (a soft flicker, not a strobe).
+	// She freezes with one paw up. It wasn't her.
 	HE.addEvent({
 		id: "fernbedienung", n: 23, title: "Fernbedienung",
 		weight: function () { return this.raisedSpot({ module: true }) ? 1 : 0; },
@@ -496,26 +626,35 @@
 			const half = (x1 - c.x) * 0.5, x0 = c.x;
 			yield* this.walkTo(x1, 12 * S, function () { return Math.abs(c.x - x0) > Math.abs(half); });
 			c.v = 0;
-			const old = el ? el.style.filter : "";
-			if (el) this.ev.undo.push(function () { el.style.filter = old; });
-			const pose = this.pose.name === "walk" ? "walk" : "stand";
-			for (let i = 0; i < 6 && el; i++) {
-				el.style.filter = i % 2 ? old : (i === 2 ? "invert(1)" : "brightness(2.2)");
-				yield* this.hold(0.1, pose, { head: { eyes: "wide" } }, "puff");
+			const old = el ? { f: el.style.filter, t: el.style.transition } : null;
+			if (el) {
+				el.style.transition = (old.t ? old.t + ", " : "") + "filter 0.16s ease-out";
+				this.ev.undo.push(function () { el.style.filter = old.f; setTimeout(function () { el.style.transition = old.t; }, 900); });
 			}
-			if (el) el.style.filter = old;
-			yield* this.hold(0.6, pose, { head: { eyes: "wide", look: 1 } }, "puff");
+			// the module flickers through colors; she freezes mid-step
+			const seq = ["brightness(1.9)", "", "hue-rotate(150deg) saturate(1.8)", "brightness(1.5) hue-rotate(-80deg)", "", "contrast(1.6) brightness(1.4)", "hue-rotate(60deg)", ""];
+			const pose = this.pose.name === "walk" ? "walk" : "stand";
+			this.holdScale = true;
+			for (let i = 0; i < seq.length; i++) {
+				if (el) el.style.filter = seq[i] || old.f;
+				yield* this.hold(0.17, pose, { head: { eyes: "wide", ears: i > 2 ? "flat" : "up" } }, "puff", function (e) { c.sy = 1 - 0.04 * Math.min(1, i / 3); });
+			}
+			if (el) { el.style.transition = (old.t ? old.t + ", " : "") + "filter 0.6s ease"; el.style.filter = old.f; }
+			this.holdScale = false;
+			yield* this.hold(0.7, "stand", { low: 2, head: { eyes: "wide", look: 1, ears: "flat" } }, "puff");
+			yield* this.hold(0.4, "stand", { head: { eyes: "open", look: 1 } }, "low");
 			// not me.
-			yield* this.hold(0.5, "sitFront", { head: { turn: c.facing > 0 ? -1 : 1, eyes: "half" } }, "sit");
+			yield* this.hold(0.6, "sitFront", { head: { turn: c.facing > 0 ? -1 : 1, eyes: "half" } }, "sit");
 			this.emote("note");
 			this.say("Ich war's nicht.", 2);
 			yield* this.hold(2.2, "sitFront", { head: { turn: c.facing > 0 ? -2 : 2, eyes: "half" } }, "sit");
+			yield* this.hold(0.5, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 			yield* this.walkTo(x1, 14 * S);
 		}
 	});
 
 	// ---------------------------------------------------------- 24. Schwanz-Feind
-	// She discovers her own tail, chases it in circles and falls over.
+	// She discovers her own tail, chases it in circles, staggers and falls over.
 	HE.addEvent({
 		id: "schwanz", n: 24, title: "Schwanz-Feind",
 		run: function* () {
@@ -539,67 +678,133 @@
 				yield* this.hold(Math.max(0.03, 0.18 - i * 0.02), "crouch", { head: { eyes: "wide", turn: -2 } }, "back");
 			}
 			this.turnFast = false;
+			// dizzy: she sways on the spot ...
+			this.holdScale = true;
+			yield* this.hold(1, "stand", { head: { eyes: "dizzy" } }, "relaxed", function (e) {
+				c.sx = 1 + Math.sin(e * 11) * 0.06;
+				c.sy = 1 - Math.abs(Math.sin(e * 11)) * 0.035;
+			});
+			this.holdScale = false;
 			// ... and over she goes
 			this.emoteArt(EM.star, 2, -4 * S);
 			this.emoteArt(EM.star, 2, 4 * S);
 			yield* this.hold(rand(2.2, 3), "onBack", { head: { turn: 2, eyes: "dizzy", mouth: "tongue" } }, "relaxed", function (e) {
 				this.setPose("onBack", { frame: Math.floor(e / 0.5) % 2, head: { turn: 2, eyes: "dizzy", mouth: "tongue" } }, "relaxed");
 			});
-			yield* this.hold(0.6, "loaf", { head: { eyes: "half" } }, "sit");
+			yield* this.hold(0.8, "loaf", { head: { eyes: "half" } }, "sit");
 			yield* this.hold(0.6, "sitFront", { head: { eyes: "open", look: 2 } }, "sit");
 			this.emoteArt(EM.blush, 1.4, 0);
 			yield* this.washFace(1);
 		}
 	});
 
-	// ------------------------------------------------------- 25. Pizza-Lieferung
-	// A tiny delivery man brings her a fish, bows and leaves.
+	// ------------------------------------------------------- 25. Paket-Lieferung
+	// A tiny Miazon courier walks in with a parcel, sets it down, bows and
+	// walks off. She sniffs it, taps it, the flaps pop open: a fish!
 	const COURIER = [
-		["..RRRR...", ".RRRRRR..", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnaa.", ".nnnnnaa.", ".pnnnnaa.", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."],
-		["..RRRR...", ".RRRRRR..", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnaa.", ".nnnnnaa.", ".pnnnnaa.", "..nnnn...", "..DDDD...", "...DD....", "...DD....", "..kkk...."],
-		[".........", ".........", ".........", "...RRRR..", "..RRRRRR.", "...pppp..", "..nnnnn..", ".nnnnnn..", ".nnnnn...", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."]
+		["..nnnn...", ".nnnnnnD.", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnpp.", ".nnnnn...", ".nnnnn...", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."],
+		["..nnnn...", ".nnnnnnD.", "..pppp...", "..pkpp...", "..pppp...", "..nnnn...", ".nnnnnpp.", ".nnnnn...", ".nnnnn...", "..nnnn...", "..DDDD...", "...DD....", "...DD....", "..kkk...."],
+		[".........", ".........", ".........", "...nnnn..", "..nnnnnnD", "...pppp..", "..nnnnn..", ".nnnnnn..", ".nnnnnpp.", "..nnnn...", "..DDDD...", "..D..D...", "..D..D...", ".kk..kk.."]
 	];
+	const PARCEL = [
+		["..............", "..............", "..............", "CCCCCCnnCCCCCC", "CccccCnnCccccC", "CccccCnnCccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"],
+		["Cc..........cC", ".Cc........cC.", "..Cc......cC..", "CCUUUUUUUUUUCC", "CccccccccccccC", "CccccccccccccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccWWWWWWWWccC", "CccccccccccccC", "CccccccccccccC", "CccccccccccccC", "CCCCCCCCCCCCCC"]
+	];
+	// a parcel prop with the "Miazon" label on it; .open() pops the flaps
+	function parcel(self, x, y) {
+		const S = self.S;
+		const box = document.createElement("div");
+		box.style.position = "relative";
+		const cv = PARCEL.map(function (r) { return HE.eventArt(r, S); });
+		cv[1].style.display = "none";
+		box.appendChild(cv[0]); box.appendChild(cv[1]);
+		const lab = document.createElement("div");
+		lab.textContent = "Miazon";
+		lab.style.cssText = "position:absolute;left:" + 3 * S + "px;top:" + 6 * S + "px;width:" + 8 * S + "px;height:" + 3 * S + "px;line-height:" + 3 * S + "px;" +
+			"text-align:center;font:bold " + Math.round(2.3 * S) + "px Arial,sans-serif;color:#26262e;letter-spacing:-0.03em;overflow:hidden;white-space:nowrap";
+		box.appendChild(lab);
+		const p = self.prop(box, { x: x, y: y, w: 14 * S, h: 13 * S });
+		p.open = function () { cv[0].style.display = "none"; cv[1].style.display = ""; };
+		return p;
+	}
+	HE.miazonParcel = parcel;
 	HE.addEvent({
-		id: "lieferung", n: 25, title: "Pizza-Lieferung",
+		id: "lieferung", n: 25, title: "Paket-Lieferung",
 		run: function* () {
 			const S = this.S, c = this.cat, self = this;
 			if (!(yield* onFloor(this, 30))) return;
 			const left = c.x > this.W / 2;
 			const dir = left ? 1 : -1;
-			const stop = c.x - dir * 26 * S;
+			const stop = c.x - dir * 30 * S;
 			const man = this.prop(COURIER, { x: left ? -10 * S : this.W + 10 * S, y: this.floorY, layer: "back" });
 			man.flip = dir;
-			let phase = "in";
+			const box = parcel(this, man.x, this.floorY - 5 * S);
+			let phase = "in", v = 0, dist = 0, carry = true;
 			man.update = function (p, dt) {
-				if (phase === "in") {
-					p.x += dir * 22 * S * dt;
-					p.frame = Math.floor(p.t * 6) % 2;
-					if (dir * (p.x - stop) >= 0) { p.x = stop; phase = "wait"; p.frame = 0; }
-				} else if (phase === "bow") p.frame = 2;
-				else if (phase === "out") {
-					p.flip = -dir;
-					p.x -= dir * 26 * S * dt;
-					p.frame = Math.floor(p.t * 7) % 2;
-					if (p.x < -20 * S || p.x > this.W + 20 * S) this.killProp(p);
-				} else p.frame = 0;
+				if (phase === "in" || phase === "out") {
+					const tx = phase === "in" ? stop : (dir > 0 ? -20 * S : this.W + 20 * S);
+					const d = tx - p.x;
+					v = lerp(v, clamp(d * 2.5, -24 * S, 24 * S), Math.min(1, dt * 5));
+					p.x += v * dt;
+					dist += Math.abs(v * dt);
+					p.frame = Math.abs(v) > 3 * S ? Math.floor(dist / (3 * S)) % 2 : 0;
+					if (phase === "in" && Math.abs(d) < 0.5 * S) { p.x = tx; phase = "wait"; p.frame = 0; }
+					if (phase === "out" && Math.abs(d) < 2 * S) this.killProp(p);
+				}
+				if (carry) { box.x = p.x + dir * 6 * S; box.y = this.floorY - 5 * S - (p.frame === 1 ? S : 0); }
 			};
 			this.lookAt(man);
 			c.facing = -dir;
 			yield* this.hold(1, "stand", { head: { eyes: "wide" } }, "up");
 			let w = 0;
-			while (phase === "in" && w < 15) { this.setPose("sit", { head: { eyes: "wide" } }, "up"); w += yield; }
-			// here you go: a fish
+			while (phase === "in" && w < 15) { this.setPose("sit", { head: { eyes: "wide", ears: w > 1 ? "twitchR" : "up" } }, "up"); w += yield; }
+			// he bends down and puts the parcel on the floor
+			man.frame = 2; phase = "put"; carry = false;
+			FX.glide(box, man.x + dir * 8 * S, this.floorY, 0.45);
+			yield* this.hold(0.6, "sit", { head: { eyes: "wide" } }, "up");
+			man.frame = 0;
+			this.lookAt(box);
+			yield* this.hold(0.5, "sit", { head: { eyes: "open" } }, "up");
+			// a bow, and off he goes
+			this.lookAt(man);
+			man.frame = 2; phase = "bow";
+			yield* this.hold(0.9, "sitFront", { head: { look: 2, eyes: "happy" } }, "up");
+			man.frame = 0;
+			FX.flipProp(man, -dir, 0.3);
+			yield* this.hold(0.3, "sitFront", { head: { look: 2, eyes: "happy" } }, "up");
+			phase = "out"; v = 0;
+			yield* this.hold(1, "sit", { head: { eyes: "open" } }, "up");
+			this.lookAt(box);
+			// sniff ... tap ... open!
+			const side = c.x < box.x ? -1 : 1;
+			yield* this.walkTo(box.x + side * 15 * S, 10 * S);
+			c.facing = -side;
+			yield* this.hold(0.5, "stand", { low: 1, head: { eyes: "open" } }, "up");
+			yield* this.hold(0.9, "stand", { headDx: 1, headDy: 3, head: { eyes: "half" } }, "up");
+			yield* this.hold(0.4, "sit", { head: { eyes: "open" } }, "up");
+			for (let i = 0; i < 2; i++) {
+				yield* this.hold(0.16, "sit", { paw: "high", head: { eyes: "wide" } }, "up");
+				box.sy = 0.9; FX.run(function (t) { box.sy = lerp(0.9, 1, easeOut(t / 0.2)); return t > 0.2; });
+				yield* this.hold(0.35, "sit", { head: { eyes: "wide" } }, "up");
+			}
+			box.open();
+			box.sy = 1.12; FX.run(function (t) { box.sy = lerp(1.12, 1, easeOut(t / 0.3)); return t > 0.3; });
+			this.emote("bang");
 			const fish = this.spawnToy("treat");
-			if (fish) { fish.x = man.x + dir * 7 * S; fish.y = this.floorY - 7 * S; fish.vy = 0; fish.eating = true; fish.life = 60; }
-			phase = "bow";
-			yield* this.hold(1.1, "sitFront", { head: { look: 2, eyes: "happy" } }, "up");
-			phase = "out";
-			yield* this.hold(0.8, "sit", { head: { eyes: "open" } }, "up");
+			if (fish) {
+				fish.x = box.x; fish.y = this.floorY - 11 * S; fish.vy = -300 * S / 4; fish.vx = side * 28 * S / 4; fish.surf = null; fish.eating = true; fish.life = 60;
+				FX.toyIn(fish, 0.15);
+				this.lookAt(fish);
+			}
+			yield* this.hold(1, "sit", { head: { eyes: "wide" } }, "up");
+			this.emote("heart");
+			yield* this.hold(0.6, "sitFront", { head: { eyes: "happy", look: 2 } }, "up");
+			FX.popOut(this, box, 0.6);
 			this.lookNo();
 			if (fish && !fish.dead) {
-				const side = c.x < fish.x ? -1 : 1;
-				yield* this.walkTo(fish.x + side * 11 * S, 14 * S);
-				c.facing = -side;
+				const fs = c.x < fish.x ? -1 : 1;
+				yield* this.walkTo(fish.x + fs * 11 * S, 12 * S);
+				c.facing = -fs;
 				yield* this.bEat(fish);
 			}
 		}
@@ -612,10 +817,20 @@
 		["...SS....SS.", "..S..S..S...", "sssssssssssss", "SsSSSSSSSSSsS", ".SSSSSSSSSSS.", ".SSSSSSSSSSS.", "..SSSSSSSSS.."]
 	];
 	const STEAM = ["..X.", ".X..", "..X.", ".X.."];
-	function steam(self, x, y) {
+	function steam(self, x, y, up) {
 		const S = self.S;
 		const p = self.prop(STEAM, { x: x + rand(-3, 3) * S, y: y, op: 0.7, scale: Math.max(2, S - 1) });
-		p.update = function (q, dt) { q.y -= 10 * S * dt; q.op = Math.max(0, 0.7 - q.t * 0.4); if (q.t > 1.8) this.killProp(q); };
+		const sp = (up || 10) * S, wob = rand(0, 6);
+		p.k = 0;
+		p.update = function (q, dt) {
+			q.y -= sp * dt;
+			q.x += Math.sin(q.t * 3 + wob) * 3 * S * dt;
+			q.k = Math.min(1, q.t / 0.3);
+			q.op = Math.max(0, 0.7 - q.t * 0.4);
+			q.sx = 1 + q.t * 0.25;
+			if (q.t > 1.8) this.killProp(q);
+		};
+		return p;
 	}
 	HE.steam = steam;
 	HE.addEvent({
@@ -624,10 +839,11 @@
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 28))) return;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const pot = this.prop(POT, { x: c.x + dir * 14 * S, y: this.floorY, fadeIn: 0.4 });
-			this.wear("chef");
+			const pot = FX.popIn(this.prop(POT, { x: c.x + dir * 14 * S, y: this.floorY }), 0.5);
+			yield* this.hold(0.6, "sitFront", { head: { look: 2, eyes: "wide" } }, "sit");
+			const hat = this.wear("chef", { fadeIn: 0.5 });
 			c.facing = dir;
-			yield* this.hold(1, "sitFront", { head: { look: 2 } }, "sit");
+			yield* this.hold(0.8, "sitFront", { head: { look: 2 } }, "sit");
 			this.say("Heute: Überraschung!", 2);
 			yield* this.hold(2.2, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 			const T = rand(7, 10);
@@ -635,28 +851,36 @@
 			yield* this.hold(T, "sitFront", {}, "up", function (e, dt) {
 				const k = Math.floor(e / 0.25) % 2;
 				pot.frame = k;
-				this.setPose("sitFront", { paw: k ? "kneadL" : "kneadR", head: { eyes: "half", turn: dir > 0 ? 1 : -1 } }, "up");
+				this.setPose("sitFront", { paw: k ? "kneadL" : "kneadR", headDy: Math.floor(e / 0.5) % 2, head: { eyes: "half", turn: dir > 0 ? 1 : -1 } }, "up");
 				st += dt;
 				if (st > 0.5) { st = 0; steam(this, pot.x, pot.y - 6 * S); }
 			});
 			this.emoteArt(EM.spark, 1.2, 0);
 			this.say("Ding!", 1);
 			yield* this.hold(1, "sitFront", { head: { look: 2, eyes: "happy" } }, "up");
-			// a mouse jumps out of the pot
+			// the lid rattles ... and a mouse jumps out of the pot
+			for (let i = 0; i < 5; i++) { pot.frame = i % 2; pot.sy = i % 2 ? 1.06 : 0.96; yield* this.hold(0.09, "sitFront", { head: { eyes: "wide", look: 2 } }, "up"); }
+			pot.sy = 1;
+			for (let i = 0; i < 3; i++) steam(this, pot.x, pot.y - 6 * S, 20);
 			const mouse = this.spawnToy("mouse");
 			if (!mouse) return;
 			mouse.x = pot.x; mouse.y = pot.y - 7 * S; mouse.surf = null; mouse.vy = -380 * S / 4; mouse.vx = dir * 160 * S / 4; mouse.dir = dir;
+			FX.toyIn(mouse, 0.12);
 			yield* this.hold(0.4, "sitFront", { head: { eyes: "wide" } }, "up");
-			this.killProp(pot, 1);
+			FX.popOut(this, pot, 0.5);
+			this.killProp(hat, 0.4);
 			yield* this.bPlay(mouse);
 		}
 	});
 
 	// ------------------------------------------------------------- 27. Bürojob
-	// She sits at a tiny laptop and types like mad, coffee next to her.
+	// She opens a tiny laptop and types like mad, coffee next to her.
 	const LAPTOP = [
 		["SSSSSSSSSSSSSS", "SssssssssssssS", "SsssssssssssSS", "SsssssaassssSS", "SssssaaaasssSS", "SsssssaassssSS", "SssssssssssssS", "SssssssssssssS", "SSSSSSSSSSSSSS", "llllllllllllll"],
-		["..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "SSSSSSSSSSSSSS", "llllllllllllll"]
+		["..............", "..............", "..............", "..............", "..............", "..............", "..............", "..............", "SSSSSSSSSSSSSS", "llllllllllllll"],
+		["..............", "..............", "..............", "..............", "SSSSSSSSSSSSSS", "SssssssssssssS", "SssssssssssssS", "SSSSSSSSSSSSSS", "SSSSSSSSSSSSSS", "llllllllllllll"],
+		["SSSSSSSSSSSSSS", "SsWWWWsssssssS", "SssssssssssssS", "SsWWWWWWWsssSS", "SsWWWsssssssSS", "SssssssssssssS", "SsWWWWWWsssssS", "SssssssssssssS", "SSSSSSSSSSSSSS", "llllllllllllll"],
+		["SSSSSSSSSSSSSS", "SsWWWWsssssssS", "SssssssssssssS", "SsWWWWWWWsssSS", "SsWWWsssssssSS", "SssssssssssssS", "SsWWWWWWWWWssS", "SsWWWsssssssss", "SSSSSSSSSSSSSS", "llllllllllllll"]
 	];
 	const MUG = ["iiiii.", "iqqqiii", "iqqqi.i", "iqqqiii", "iiiii.."];
 	HE.addEvent({
@@ -664,15 +888,23 @@
 		run: function* () {
 			const S = this.S, c = this.cat;
 			if (!(yield* onFloor(this, 20))) return;
-			const lap = this.prop(LAPTOP, { x: c.x + 0.5 * S, y: this.floorY, fadeIn: 0.4 });
+			const lap = FX.popIn(this.prop(LAPTOP, { x: c.x + 0.5 * S, y: this.floorY }), 0.45);
+			lap.frame = 1;
 			const dir = c.x < this.W / 2 ? 1 : -1;
-			const mug = this.prop(MUG, { x: c.x + dir * 13 * S, y: this.floorY, fadeIn: 0.4 });
-			yield* this.hold(1, "sitFront", { head: { look: 2 } }, "sit");
+			const mug = FX.popIn(this.prop(MUG, { x: c.x + dir * 13 * S, y: this.floorY }), 0.4, 0.35);
+			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
+			// the lid goes up
+			yield* this.hold(0.3, "sitFront", { paw: "kneadR", head: { look: 0, eyes: "open" } }, "sit");
+			lap.frame = 2;
+			yield* this.hold(0.12, "sitFront", { paw: "kneadR", head: { look: 0, eyes: "open" } }, "sit");
+			lap.frame = 0;
+			yield* this.hold(0.8, "sitFront", { head: { look: 0, eyes: "wide" } }, "up");
 			let st = 0;
 			for (let round = 0; round < 2; round++) {
 				const T = rand(5, 8);
 				yield* this.hold(T, "sitFront", {}, "up", function (e, dt) {
 					const k = Math.floor(e / 0.09) % 4;
+					lap.frame = Math.floor(e / 0.7) % 2 ? 4 : 3;
 					this.setPose("sitFront", { paw: k === 1 ? "kneadL" : k === 3 ? "kneadR" : undefined, head: { eyes: "open", look: 0 } }, "up");
 					st += dt;
 					if (st > 0.8) { st = 0; HE.steam(this, mug.x, mug.y - 5 * S); }
@@ -685,36 +917,53 @@
 					yield* this.hold(0.6, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 				}
 			}
-			// Feierabend
+			// Feierabend: the lid comes down
+			lap.frame = 2;
+			yield* this.hold(0.12, "sitFront", { paw: "kneadL", head: { look: 0, eyes: "open" } }, "sit");
 			lap.frame = 1;
 			this.say("Feierabend!", 1.5);
 			yield* this.hold(1.5, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
-			this.killProp(lap, 0.6); this.killProp(mug, 0.6);
+			FX.popOut(this, lap, 0.5);
+			FX.popOut(this, mug, 0.45);
+			yield* this.hold(0.5, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 			yield* this.stretch();
 		}
 	});
 
 	// ---------------------------------------------------------- 28. Katzengedicht
+	// Paw on her heart, eyes closed, she recites. A deep bow; two roses fly in.
+	const ROSE = ["..RR..", ".RjRR.", "..RR..", "...E..", "..EE..", "...E..", "...E.."];
 	HE.addEvent({
 		id: "gedicht", n: 28, title: "Katzengedicht",
 		run: function* () {
-			const S = this.S;
+			const S = this.S, c = this.cat;
 			yield* this.hold(0.6, "sitFront", { head: { look: 2 } }, "sit");
 			this.say("Ein Gedicht.", 1.6);
 			yield* this.hold(1.8, "sitFront", { head: { look: 2, eyes: "closed" } }, "sit");
 			const lines = ["Miau.", "Miau.\nMiau.", "Miau.\nMiau.\nMiau."];
 			for (let i = 0; i < lines.length; i++) {
-				this.say(lines[i], 2.2);
-				yield* this.hold(0.5, "sitFront", { head: { look: 2, eyes: "closed", mouth: "meow" } }, "sit");
-				yield* this.hold(1.7, "sitFront", { head: { look: 2, eyes: "closed" } }, "sit");
+				this.say(lines[i], 2.4);
+				yield* this.hold(0.5, "sitUp", { paws: "hold", head: { look: 2, eyes: "closed", mouth: "meow" } }, "sit");
+				yield* this.hold(1.5, "sitUp", { paws: "hold", head: { look: 2, eyes: "closed" } }, "sit");
+				yield* this.hold(0.5, "sitFront", { head: { look: 2, eyes: "half" } }, "sit");
 			}
 			yield* this.hold(0.5, "sitFront", { head: { look: 2 } }, "sit");
-			// a deep bow
-			yield* this.hold(0.9, "stand", { low: 4, headDy: 1, head: { eyes: "closed", turn: 0 } }, "up");
+			// a deep, slow bow
+			yield* this.hold(0.3, "stand", { head: { eyes: "closed", turn: 0 } }, "up");
+			yield* this.hold(1.1, "stand", { low: 4, headDy: 1, head: { eyes: "closed", turn: 0 } }, "up", function (e) {
+				this.setPose("stand", { low: Math.round(4 * ease(e / 0.5)), headDy: e > 0.3 ? 1 : 0, head: { eyes: "closed", turn: 0 } }, "up");
+			});
+			// applause: two roses fly in from the top of the screen
+			for (let i = 0; i < 2; i++) {
+				const side = i ? 1 : -1;
+				const r = this.prop(ROSE, { x: clamp(c.x + side * rand(10, 20) * S, 10 * S, this.W - 10 * S), y: -10 * S, fall: true, floorOnly: c.surf === "floor", bounce: 0.15 });
+				r.vx = -side * rand(5, 15) * S / 4; r.spin = side * rand(200, 360); r.rot = rand(0, 90);
+				r.onLand = function (p) { p.rot = side * 80; };
+			}
 			this.emote("heart");
-			yield* this.hold(0.4, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
+			yield* this.hold(0.5, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 			this.emote("heart");
-			yield* this.hold(1.6, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
+			yield* this.hold(2.4, "sitFront", { head: { look: 2, eyes: "happy" } }, "sit");
 		}
 	});
 })(window);
