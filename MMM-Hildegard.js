@@ -54,6 +54,8 @@ Module.register("MMM-Hildegard", {
 		furnitureItems: ["bed", "bowl", "fountain", "post", "tunnel", "grass"],
 		furnitureMinutes: 5,
 		furnitureMax: 3,
+		randomFurniture: true,
+		randomFurnitureInterval: [30, 60],
 		debug: false
 	},
 

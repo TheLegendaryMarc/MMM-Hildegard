@@ -30,7 +30,9 @@
 		furniture: true,          // furniture menu above the toy box button
 		furnitureItems: ["bed", "bowl", "fountain", "post", "tunnel", "grass"],
 		furnitureMinutes: 5,      // how long a piece stays on the screen
-		furnitureMax: 3           // at most this many pieces at once
+		furnitureMax: 3,          // at most this many pieces at once
+		randomFurniture: true,    // Meow Prime also brings a random piece now and then
+		randomFurnitureInterval: [30, 60] // minutes between two surprise deliveries (min, max)
 	});
 
 	// ---------------------------------------------------------------- art
@@ -465,9 +467,39 @@
 
 	// --------------------------------------------------------------- update
 
+	// Now and then Meow Prime brings something on its own: every 30 to 60
+	// minutes, but not at night and not while she sleeps (it waits for her).
+	E.randomFurnDue = function (ldt) {
+		const cfg = this.cfg;
+		if (!cfg.furniture || !cfg.randomFurniture) return;
+		const iv = cfg.randomFurnitureInterval || [30, 60];
+		const next = function () { return rand(Number(iv[0]) || 30, Number(iv[1] || iv[0]) || 60) * 60; };
+		if (this.furnRandT == null) this.furnRandT = next();
+		this.furnRandT -= ldt;
+		if (this.furnRandT > 0) return;
+		const h = this.now ? this.now().getHours() : new Date().getHours();
+		const live = (this.furn || []).filter(function (f) { return f.state !== "gone"; });
+		if (this.sleeping || h >= 22 || h < 7 || this.ev || this.offscreenOK || (this.furnQueue || []).length || live.length >= (cfg.furnitureMax || 3)) {
+			this.furnRandT = 120; // try again in two minutes
+			return;
+		}
+		this.furnRandT = next();
+		const here = live.map(function (f) { return f.kind; });
+		const kinds = (cfg.furnitureItems || []).filter(function (k) { return ITEMS[k] && here.indexOf(k) < 0; });
+		if (!kinds.length) return;
+		const w = {};
+		const meal = this.mealTime ? this.mealTime() : 0;
+		const a = this.activity ? this.activity() : 0.5;
+		kinds.forEach(function (k) {
+			w[k] = k === "bowl" ? 1 + 4 * meal : k === "bed" ? 0.6 + 1.6 * (1 - a) : k === "tunnel" ? 0.6 + 1.4 * a : 1;
+		});
+		this.orderFurniture(HE.weighted(w));
+	};
+
 	E.updateFurn = function (dt, ldt) {
 		if (!this.props) return;
 		const furn = this.furn || (this.furn = []);
+		this.randomFurnDue(ldt);
 		// next one from the queue, one delivery at a time
 		const queue = this.furnQueue || [];
 		const coming = furn.some(function (f) { return f.state === "coming"; });
